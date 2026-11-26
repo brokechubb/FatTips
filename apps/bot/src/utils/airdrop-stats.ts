@@ -66,12 +66,15 @@ function addAmount(amounts: Map<string, number>, mint: string, amount: number): 
 }
 
 /**
- * Airdrops created by the user that settled, with the amounts actually
- * distributed grouped by token.
+ * Airdrops created by the user that completed and actually distributed funds,
+ * with the amounts grouped by token.
+ *
+ * RECLAIMED is included because it only means the leftover funds were reclaimed
+ * after settlement — `amountClaimed` still holds what was paid to winners.
  */
 export async function getAirdropCreatedTotals(creatorId: string): Promise<AirdropTotals> {
   const airdrops = await prisma.airdrop.findMany({
-    where: { creatorId, status: 'SETTLED' },
+    where: { creatorId, status: { in: ['SETTLED', 'RECLAIMED'] } },
     select: { amountClaimed: true, tokenMint: true },
   });
 
@@ -86,13 +89,14 @@ export async function getAirdropCreatedTotals(creatorId: string): Promise<Airdro
 /**
  * Airdrop winnings for a user grouped by token.
  *
+ * Only TRANSFERRED participants count as wins: PENDING rows are claims that
+ * lost an oversubscribed draw, are still active, or belong to a failed airdrop.
  * Tokens are kept separate because a raw sum across SOL/USDC/USDT would mix
- * units. Participant rows start at shareAmount 0 and only receive their final
- * share at settlement, so pending or failed airdrops contribute nothing.
+ * units.
  */
 export async function getAirdropWinnings(userId: string): Promise<AirdropTotals> {
   const participations = await prisma.airdropParticipant.findMany({
-    where: { userId },
+    where: { userId, status: 'TRANSFERRED' },
     select: {
       shareAmount: true,
       airdrop: { select: { tokenMint: true } },

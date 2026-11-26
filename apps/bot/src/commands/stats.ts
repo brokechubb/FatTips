@@ -97,7 +97,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       },
       {
         name: '🏆 Airdrops Won',
-        value: `**${airdropsWon.count}** claims${wonTotals ? `\n${wonTotals}` : ''}`,
+        value: `**${airdropsWon.count}** airdrops${wonTotals ? `\n${wonTotals}` : ''}`,
         inline: true,
       }
     );

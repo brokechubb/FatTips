@@ -2683,7 +2683,7 @@ async function showPrefixTopAirdropCreators(message: Message, guildId: string, l
     },
     take: limit,
     where: {
-      status: 'SETTLED',
+      status: { in: ['SETTLED', 'RECLAIMED'] },
       guildId: guildId,
     },
   });
@@ -2700,7 +2700,7 @@ async function showPrefixTopAirdropCreators(message: Message, guildId: string, l
   const creatorAirdrops = await prisma.airdrop.findMany({
     where: {
       creatorId: { in: creatorIds },
-      status: 'SETTLED',
+      status: { in: ['SETTLED', 'RECLAIMED'] },
       guildId: guildId,
     },
     select: { creatorId: true, tokenMint: true, amountClaimed: true },
@@ -2792,10 +2792,10 @@ async function showPrefixGuildStats(message: Message, guildId: string) {
     },
   });
 
-  const settledAirdrops = await prisma.airdrop.findMany({
+  const completedAirdrops = await prisma.airdrop.findMany({
     where: {
       guildId: guildId,
-      status: 'SETTLED',
+      status: { in: ['SETTLED', 'RECLAIMED'] },
     },
     select: { tokenMint: true, amountClaimed: true },
   });
@@ -2826,7 +2826,7 @@ async function showPrefixGuildStats(message: Message, guildId: string) {
     : '0.00';
 
   const airdropAmounts = new Map<string, number>();
-  for (const airdrop of settledAirdrops) {
+  for (const airdrop of completedAirdrops) {
     airdropAmounts.set(
       airdrop.tokenMint,
       (airdropAmounts.get(airdrop.tokenMint) ?? 0) + Number(airdrop.amountClaimed)
@@ -2847,7 +2847,7 @@ async function showPrefixGuildStats(message: Message, guildId: string) {
     },
     {
       name: '🎁 Airdrops',
-      value: `**${settledAirdrops.length}** airdrops settled${
+      value: `**${completedAirdrops.length}** airdrops settled${
         airdropBreakdown ? `\n**${airdropBreakdown}** total distributed` : ''
       }`,
       inline: true,
@@ -2928,7 +2928,7 @@ async function handleStats(message: Message) {
     },
     {
       name: '🏆 Airdrops Won',
-      value: `**${airdropsWon.count}** claims${wonTotals ? `\n${wonTotals}` : ''}`,
+      value: `**${airdropsWon.count}** airdrops${wonTotals ? `\n${wonTotals}` : ''}`,
       inline: true,
     }
   );

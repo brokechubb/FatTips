@@ -85,7 +85,7 @@ async function showTopAirdropCreators(
     },
     take: limit,
     where: {
-      status: 'SETTLED',
+      status: { in: ['SETTLED', 'RECLAIMED'] },
       guildId: guildId,
     },
   });
@@ -102,7 +102,7 @@ async function showTopAirdropCreators(
   const creatorAirdrops = await prisma.airdrop.findMany({
     where: {
       creatorId: { in: creatorIds },
-      status: 'SETTLED',
+      status: { in: ['SETTLED', 'RECLAIMED'] },
       guildId: guildId,
     },
     select: { creatorId: true, tokenMint: true, amountClaimed: true },
@@ -213,10 +213,10 @@ async function showGuildStats(interaction: ChatInputCommandInteraction, guildId:
     },
   });
 
-  const settledAirdrops = await prisma.airdrop.findMany({
+  const completedAirdrops = await prisma.airdrop.findMany({
     where: {
       guildId: guildId,
-      status: 'SETTLED',
+      status: { in: ['SETTLED', 'RECLAIMED'] },
     },
     select: { tokenMint: true, amountClaimed: true },
   });
@@ -247,7 +247,7 @@ async function showGuildStats(interaction: ChatInputCommandInteraction, guildId:
     : '0.00';
 
   const airdropAmounts = new Map<string, number>();
-  for (const airdrop of settledAirdrops) {
+  for (const airdrop of completedAirdrops) {
     airdropAmounts.set(
       airdrop.tokenMint,
       (airdropAmounts.get(airdrop.tokenMint) ?? 0) + Number(airdrop.amountClaimed)
@@ -268,7 +268,7 @@ async function showGuildStats(interaction: ChatInputCommandInteraction, guildId:
     },
     {
       name: '🎁 Airdrops',
-      value: `**${settledAirdrops.length}** airdrops settled${
+      value: `**${completedAirdrops.length}** airdrops settled${
         airdropBreakdown ? `\n**${airdropBreakdown}** total distributed` : ''
       }`,
       inline: true,

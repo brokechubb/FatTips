@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { prisma } from 'fattips-database';
+import { prisma, AirdropStatus } from 'fattips-database';
 
 const router: Router = Router();
 
@@ -9,7 +9,7 @@ router.get('/top-airdrop-creators', async (req, res) => {
   const guildId = req.query.guildId as string | undefined;
   const fromDate = req.query.fromDate ? new Date(req.query.fromDate as string) : undefined;
   const toDate = req.query.toDate ? new Date(req.query.toDate as string) : undefined;
-  const status = (req.query.status as string) || 'SETTLED';
+  const status = req.query.status as string | undefined;
 
   if (fromDate && isNaN(fromDate.getTime())) {
     res.status(400).json({ error: 'Invalid fromDate. Use ISO 8601 format (e.g. 2026-03-01).' });
@@ -20,8 +20,8 @@ router.get('/top-airdrop-creators', async (req, res) => {
     return;
   }
 
-  const validStatuses = ['ACTIVE', 'SETTLING', 'SETTLED', 'FAILED', 'RECLAIMED'];
-  if (status && !validStatuses.includes(status)) {
+  const validStatuses = Object.values(AirdropStatus);
+  if (status && !validStatuses.includes(status as AirdropStatus)) {
     res.status(400).json({ error: `Invalid status. Must be one of: ${validStatuses.join(', ')}` });
     return;
   }
@@ -43,7 +43,9 @@ router.get('/top-airdrop-creators', async (req, res) => {
       },
       take: limit,
       where: {
-        status: status as any,
+        ...(status
+          ? { status: status as AirdropStatus }
+          : { status: { in: [AirdropStatus.SETTLED, AirdropStatus.RECLAIMED] } }),
         ...(guildId ? { guildId } : {}),
         ...(fromDate || toDate
           ? {
@@ -231,7 +233,7 @@ router.get('/guild-stats', async (req, res) => {
     const airdropStats = await prisma.airdrop.aggregate({
       where: {
         guildId: guildId,
-        status: 'SETTLED',
+        status: { in: ['SETTLED', 'RECLAIMED'] },
         ...dateFilter,
       },
       _sum: {
@@ -357,7 +359,7 @@ router.get('/user-stats', async (req, res) => {
     const airdropsCreated = await prisma.airdrop.aggregate({
       where: {
         creatorId: discordId,
-        status: 'SETTLED',
+        status: { in: ['SETTLED', 'RECLAIMED'] },
         ...(guildId ? { guildId } : {}),
         ...dateFilter,
       },
@@ -368,6 +370,7 @@ router.get('/user-stats', async (req, res) => {
     const airdropsWon = await prisma.airdropParticipant.count({
       where: {
         userId: discordId,
+        status: 'TRANSFERRED',
       },
     });
 
