@@ -6,6 +6,7 @@ import {
   InteractionContextType,
 } from 'discord.js';
 import { prisma } from 'fattips-database';
+import { formatTokenAmountBreakdown } from '../utils/airdrop-stats';
 
 export const data = new SlashCommandBuilder()
   .setName('leaderboard')
@@ -94,6 +95,29 @@ async function showTopAirdropCreators(
     return;
   }
 
+  const creatorIds = topCreators
+    .map((creator) => creator.creatorId)
+    .filter((id): id is string => Boolean(id));
+
+  const creatorAirdrops = await prisma.airdrop.findMany({
+    where: {
+      creatorId: { in: creatorIds },
+      status: 'SETTLED',
+      guildId: guildId,
+    },
+    select: { creatorId: true, tokenMint: true, amountClaimed: true },
+  });
+
+  const amountsByCreator = new Map<string, Map<string, number>>();
+  for (const airdrop of creatorAirdrops) {
+    const amounts = amountsByCreator.get(airdrop.creatorId) ?? new Map<string, number>();
+    amounts.set(
+      airdrop.tokenMint,
+      (amounts.get(airdrop.tokenMint) ?? 0) + Number(airdrop.amountClaimed)
+    );
+    amountsByCreator.set(airdrop.creatorId, amounts);
+  }
+
   const embed = new EmbedBuilder()
     .setTitle('🎁 Top Airdrop Creators')
     .setColor(0xff6b6b)
@@ -105,12 +129,12 @@ async function showTopAirdropCreators(
   for (const creator of topCreators) {
     if (!creator.creatorId) continue;
 
-    const totalDistributed = creator._sum.amountClaimed
-      ? Number(creator._sum.amountClaimed).toFixed(2)
-      : '0.00';
+    const distributed = formatTokenAmountBreakdown(
+      amountsByCreator.get(creator.creatorId) ?? new Map()
+    );
     const airdropCount = creator._count.id;
     const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}.`;
-    description += `${medal} <@${creator.creatorId}> — **${totalDistributed}** distributed (${airdropCount} airdrop${airdropCount !== 1 ? 's' : ''})\n`;
+    description += `${medal} <@${creator.creatorId}> — **${distributed || '0'}** distributed (${airdropCount} airdrop${airdropCount !== 1 ? 's' : ''})\n`;
     rank++;
   }
 
@@ -189,17 +213,12 @@ async function showGuildStats(interaction: ChatInputCommandInteraction, guildId:
     },
   });
 
-  const airdropStats = await prisma.airdrop.aggregate({
+  const settledAirdrops = await prisma.airdrop.findMany({
     where: {
       guildId: guildId,
       status: 'SETTLED',
     },
-    _sum: {
-      amountClaimed: true,
-    },
-    _count: {
-      id: true,
-    },
+    select: { tokenMint: true, amountClaimed: true },
   });
 
   const uniqueTippers = await prisma.transaction.findMany({
@@ -226,9 +245,15 @@ async function showGuildStats(interaction: ChatInputCommandInteraction, guildId:
   const totalTipVolume = tipStats._sum.amountUsd
     ? Number(tipStats._sum.amountUsd).toFixed(2)
     : '0.00';
-  const totalAirdropVolume = airdropStats._sum.amountClaimed
-    ? Number(airdropStats._sum.amountClaimed).toFixed(2)
-    : '0.00';
+
+  const airdropAmounts = new Map<string, number>();
+  for (const airdrop of settledAirdrops) {
+    airdropAmounts.set(
+      airdrop.tokenMint,
+      (airdropAmounts.get(airdrop.tokenMint) ?? 0) + Number(airdrop.amountClaimed)
+    );
+  }
+  const airdropBreakdown = formatTokenAmountBreakdown(airdropAmounts);
 
   const embed = new EmbedBuilder()
     .setTitle(`📊 ${interaction.guild?.name || 'Server'} Stats`)
@@ -243,7 +268,9 @@ async function showGuildStats(interaction: ChatInputCommandInteraction, guildId:
     },
     {
       name: '🎁 Airdrops',
-      value: `**${airdropStats._count.id}** airdrops settled\n**${totalAirdropVolume}** total distributed`,
+      value: `**${settledAirdrops.length}** airdrops settled${
+        airdropBreakdown ? `\n**${airdropBreakdown}** total distributed` : ''
+      }`,
       inline: true,
     }
   );

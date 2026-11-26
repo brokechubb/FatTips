@@ -14,6 +14,7 @@ import { PublicKey } from '@solana/web3.js';
 import { BalanceService, PriceService, TOKEN_MINTS } from 'fattips-solana';
 import { transactionQueue } from '../queues/transaction.queue';
 import { generateDepositQR } from '../utils/qr';
+import { getWalletExplorerUrl, getWalletHistory, renderHistoryEntry } from '../services/history';
 
 const FEE_BUFFER = 0.001;
 
@@ -83,63 +84,24 @@ export async function handleBalanceHistory(interaction: ButtonInteraction) {
       return;
     }
 
-    const transactions = await prisma.transaction.findMany({
-      where: {
-        OR: [{ fromId: user.discordId }, { toId: user.discordId }],
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-    });
+    const { entries, walletAddress } = await getWalletHistory(user.discordId, user.walletPubkey, 5);
+    const walletUrl = getWalletExplorerUrl(walletAddress);
 
-    if (transactions.length === 0) {
+    if (entries.length === 0) {
       await interaction.editReply({
-        content: 'No transactions found.',
+        content: `No transactions found.\n🔗 [View wallet on Solscan](${walletUrl})`,
       });
       return;
     }
 
     const embed = new EmbedBuilder()
       .setTitle('📜 Transaction History')
+      .setDescription(
+        `${entries.map(renderHistoryEntry).join('\n\n')}\n\n` +
+          `🔗 [View all wallet transactions on Solscan](${walletUrl})`
+      )
       .setColor(0x00aaff)
       .setTimestamp();
-
-    let description = '';
-
-    for (const tx of transactions) {
-      const isSender = tx.fromId === user.discordId;
-      const typeEmoji = isSender ? '📤' : '📥';
-      const amount = Number(tx.amountToken).toFixed(4);
-      let symbol = 'SOL';
-
-      // Simple heuristic for symbol based on mint address
-      if (tx.tokenMint === 'So11111111111111111111111111111111111111112') {
-        symbol = 'SOL';
-      } else if (tx.tokenMint.startsWith('EPj')) {
-        symbol = 'USDC';
-      } else if (tx.tokenMint.startsWith('Es9')) {
-        symbol = 'USDT';
-      }
-
-      const date = tx.createdAt.toLocaleDateString();
-      const time = tx.createdAt.toLocaleTimeString();
-
-      let action: string = tx.txType;
-      if (tx.txType === 'TIP') {
-        action = isSender ? `Sent tip to <@${tx.toId}>` : `Received tip from <@${tx.fromId}>`;
-      } else if (tx.txType === 'WITHDRAWAL') {
-        const toAddr = (tx as any).toAddress || 'External Wallet';
-        action = `Withdrawal to \`${toAddr.slice(0, 4)}...${toAddr.slice(-4)}\``;
-      } else if (tx.txType === 'DEPOSIT') {
-        action = 'Deposit';
-      }
-
-      description +=
-        `${typeEmoji} **${action}**\n` +
-        `> **${amount} ${symbol}** (~$${Number(tx.amountUsd).toFixed(2)})\n` +
-        `> [Solscan](https://solscan.io/tx/${tx.signature}) • ${date} ${time}\n\n`;
-    }
-
-    embed.setDescription(description);
 
     await interaction.editReply({ embeds: [embed] });
   } catch (error) {

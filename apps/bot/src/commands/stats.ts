@@ -6,7 +6,11 @@ import {
   InteractionContextType,
 } from 'discord.js';
 import { prisma } from 'fattips-database';
-import { getAirdropWinnings } from '../utils/airdrop-stats';
+import {
+  formatTokenTotals,
+  getAirdropCreatedTotals,
+  getAirdropWinnings,
+} from '../utils/airdrop-stats';
 
 export const data = new SlashCommandBuilder()
   .setName('stats')
@@ -55,14 +59,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       _count: { id: true },
     });
 
-    const airdropsCreated = await prisma.airdrop.aggregate({
-      where: {
-        creatorId: targetUser.id,
-        status: 'SETTLED',
-      },
-      _sum: { amountClaimed: true },
-      _count: { id: true },
-    });
+    const airdropsCreated = await getAirdropCreatedTotals(targetUser.id);
 
     const airdropsWon = await getAirdropWinnings(targetUser.id);
 
@@ -70,11 +67,15 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     const receivedTotal = receivedTips._sum.amountUsd
       ? Number(receivedTips._sum.amountUsd).toFixed(2)
       : '0.00';
-    const airdropTotal = airdropsCreated._sum.amountClaimed
-      ? Number(airdropsCreated._sum.amountClaimed).toFixed(2)
-      : '0.00';
 
-    const embed = new EmbedBuilder().setTitle('📊 Your Stats').setColor(0x5865f2).setTimestamp();
+    const createdTotals = formatTokenTotals(airdropsCreated.totals);
+    const wonTotals = formatTokenTotals(airdropsWon.totals);
+
+    const embed = new EmbedBuilder()
+      .setTitle(`📊 Your Stats — ${targetUser.username}`)
+      .setThumbnail(targetUser.displayAvatarURL())
+      .setColor(0x5865f2)
+      .setTimestamp();
 
     embed.addFields(
       {
@@ -89,14 +90,14 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       },
       {
         name: '🎁 Airdrops Created',
-        value: `**${airdropsCreated._count.id}** airdrops\n**${airdropTotal}** distributed`,
+        value: `**${airdropsCreated.count}** airdrops${
+          createdTotals ? `\n${createdTotals} distributed` : ''
+        }`,
         inline: true,
       },
       {
         name: '🏆 Airdrops Won',
-        value: `**${airdropsWon.claims}** claims${
-          airdropsWon.breakdown ? `\n${airdropsWon.breakdown}` : ''
-        }`,
+        value: `**${airdropsWon.count}** claims${wonTotals ? `\n${wonTotals}` : ''}`,
         inline: true,
       }
     );

@@ -13,7 +13,13 @@ import {
 import { Connection } from '@solana/web3.js';
 import { prisma } from 'fattips-database';
 import { logger } from '../utils/logger';
-import { getAirdropWinnings } from '../utils/airdrop-stats';
+import {
+  formatTokenAmountBreakdown,
+  formatTokenTotals,
+  getAirdropCreatedTotals,
+  getAirdropWinnings,
+} from '../utils/airdrop-stats';
+import { getWalletExplorerUrl, getWalletHistory, renderHistoryEntry } from '../services/history';
 import {
   PriceService,
   TOKEN_MINTS,
@@ -1209,66 +1215,29 @@ async function handleSend(message: Message, args: string[], prefix: string) {
 
 // ============ HISTORY ============
 async function handleHistory(message: Message) {
-  const transactions = await prisma.transaction.findMany({
-    where: {
-      OR: [{ fromId: message.author.id }, { toId: message.author.id }],
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 3,
+  const user = await prisma.user.findUnique({
+    where: { discordId: message.author.id },
   });
 
-  if (transactions.length === 0) {
-    await message.reply('No transactions found.');
+  if (!user) {
+    await message.reply("You don't have a wallet yet! Use `f wallet create` to get started.");
     return;
   }
 
-  const lines = transactions.map((tx: any) => {
-    const isSent = tx.fromId === message.author.id;
-    const arrow = isSent ? '📤' : '📥';
-    const amount = Number(tx.amountToken).toFixed(4);
-    const token =
-      tx.tokenMint === TOKEN_MINTS.USDC
-        ? 'USDC'
-        : tx.tokenMint === TOKEN_MINTS.USDT
-          ? 'USDT'
-          : 'SOL';
+  const { entries, walletAddress } = await getWalletHistory(user.discordId, user.walletPubkey, 3);
+  const walletUrl = getWalletExplorerUrl(walletAddress);
 
-    // Get USD value
-    const usdValue = tx.amountUsd ? Number(tx.amountUsd).toFixed(2) : null;
-    const usdDisplay = usdValue && usdValue !== '0.00' ? `($${usdValue})` : '';
-
-    // Determine action type
-    let actionType = '';
-    if (tx.txType === 'TIP') {
-      actionType = isSent ? 'Sent tip' : 'Received tip';
-    } else if (tx.txType === 'WITHDRAWAL') {
-      actionType = 'Withdrawal';
-    } else if (tx.txType === 'DEPOSIT') {
-      actionType = 'Deposit';
-    } else if (tx.txType === 'AIRDROP_CLAIM') {
-      actionType = isSent ? 'Airdrop payout' : 'Airdrop win';
-    }
-
-    // Get counterparty
-    let counterparty = '';
-    if (tx.txType === 'TIP') {
-      const other = isSent ? tx.toId : tx.fromId;
-      counterparty = other ? ` ${isSent ? 'to' : 'from'} <@${other}>` : '';
-    } else if (tx.txType === 'WITHDRAWAL') {
-      const addr = tx.toAddress || tx.toId;
-      counterparty = addr ? ` to \`${addr.slice(0, 6)}...${addr.slice(-4)}\`` : ' to external';
-    } else if (tx.txType === 'DEPOSIT') {
-      counterparty = tx.fromId && tx.fromId !== 'SYSTEM' ? ` from <@${tx.fromId}>` : '';
-    }
-
-    const timeStr = tx.createdAt.toLocaleDateString();
-
-    return `${arrow} **${actionType}**${counterparty}\n> ${amount} ${token} ${usdDisplay} • ${timeStr}`;
-  });
+  if (entries.length === 0) {
+    await message.reply(`No transactions found.\n🔗 [View wallet on Solscan](${walletUrl})`);
+    return;
+  }
 
   const embed = new EmbedBuilder()
     .setTitle('📜 Recent Transactions')
-    .setDescription(lines.join('\n\n'))
+    .setDescription(
+      `${entries.map(renderHistoryEntry).join('\n\n')}\n\n` +
+        `🔗 [View all wallet transactions on Solscan](${walletUrl})`
+    )
     .setColor(0x00aaff)
     .setFooter({ text: 'Last 3 transactions • Use /history for full history' })
     .setTimestamp();
@@ -2724,6 +2693,29 @@ async function showPrefixTopAirdropCreators(message: Message, guildId: string, l
     return;
   }
 
+  const creatorIds = topCreators
+    .map((creator) => creator.creatorId)
+    .filter((id): id is string => Boolean(id));
+
+  const creatorAirdrops = await prisma.airdrop.findMany({
+    where: {
+      creatorId: { in: creatorIds },
+      status: 'SETTLED',
+      guildId: guildId,
+    },
+    select: { creatorId: true, tokenMint: true, amountClaimed: true },
+  });
+
+  const amountsByCreator = new Map<string, Map<string, number>>();
+  for (const airdrop of creatorAirdrops) {
+    const amounts = amountsByCreator.get(airdrop.creatorId) ?? new Map<string, number>();
+    amounts.set(
+      airdrop.tokenMint,
+      (amounts.get(airdrop.tokenMint) ?? 0) + Number(airdrop.amountClaimed)
+    );
+    amountsByCreator.set(airdrop.creatorId, amounts);
+  }
+
   const embed = new EmbedBuilder()
     .setTitle('🎁 Top Airdrop Creators')
     .setColor(0xff6b6b)
@@ -2735,12 +2727,12 @@ async function showPrefixTopAirdropCreators(message: Message, guildId: string, l
   for (const creator of topCreators) {
     if (!creator.creatorId) continue;
 
-    const totalDistributed = creator._sum.amountClaimed
-      ? Number(creator._sum.amountClaimed).toFixed(2)
-      : '0.00';
+    const distributed = formatTokenAmountBreakdown(
+      amountsByCreator.get(creator.creatorId) ?? new Map()
+    );
     const airdropCount = creator._count.id;
     const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}.`;
-    description += `${medal} <@${creator.creatorId}> — **${totalDistributed}** distributed (${airdropCount} airdrop${airdropCount !== 1 ? 's' : ''})\n`;
+    description += `${medal} <@${creator.creatorId}> — **${distributed || '0'}** distributed (${airdropCount} airdrop${airdropCount !== 1 ? 's' : ''})\n`;
     rank++;
   }
 
@@ -2800,17 +2792,12 @@ async function showPrefixGuildStats(message: Message, guildId: string) {
     },
   });
 
-  const airdropStats = await prisma.airdrop.aggregate({
+  const settledAirdrops = await prisma.airdrop.findMany({
     where: {
       guildId: guildId,
       status: 'SETTLED',
     },
-    _sum: {
-      amountClaimed: true,
-    },
-    _count: {
-      id: true,
-    },
+    select: { tokenMint: true, amountClaimed: true },
   });
 
   const uniqueTippers = await prisma.transaction.findMany({
@@ -2837,9 +2824,15 @@ async function showPrefixGuildStats(message: Message, guildId: string) {
   const totalTipVolume = tipStats._sum.amountUsd
     ? Number(tipStats._sum.amountUsd).toFixed(2)
     : '0.00';
-  const totalAirdropVolume = airdropStats._sum.amountClaimed
-    ? Number(airdropStats._sum.amountClaimed).toFixed(2)
-    : '0.00';
+
+  const airdropAmounts = new Map<string, number>();
+  for (const airdrop of settledAirdrops) {
+    airdropAmounts.set(
+      airdrop.tokenMint,
+      (airdropAmounts.get(airdrop.tokenMint) ?? 0) + Number(airdrop.amountClaimed)
+    );
+  }
+  const airdropBreakdown = formatTokenAmountBreakdown(airdropAmounts);
 
   const embed = new EmbedBuilder()
     .setTitle(`📊 ${message.guild!.name} Stats`)
@@ -2854,7 +2847,9 @@ async function showPrefixGuildStats(message: Message, guildId: string) {
     },
     {
       name: '🎁 Airdrops',
-      value: `**${airdropStats._count.id}** airdrops settled\n**${totalAirdropVolume}** total distributed`,
+      value: `**${settledAirdrops.length}** airdrops settled${
+        airdropBreakdown ? `\n**${airdropBreakdown}** total distributed` : ''
+      }`,
       inline: true,
     }
   );
@@ -2895,14 +2890,7 @@ async function handleStats(message: Message) {
     _count: { id: true },
   });
 
-  const airdropsCreated = await prisma.airdrop.aggregate({
-    where: {
-      creatorId: targetId,
-      status: 'SETTLED',
-    },
-    _sum: { amountClaimed: true },
-    _count: { id: true },
-  });
+  const airdropsCreated = await getAirdropCreatedTotals(targetId);
 
   const airdropsWon = await getAirdropWinnings(targetId);
 
@@ -2910,11 +2898,15 @@ async function handleStats(message: Message) {
   const receivedTotal = receivedTips._sum.amountUsd
     ? Number(receivedTips._sum.amountUsd).toFixed(2)
     : '0.00';
-  const airdropTotal = airdropsCreated._sum.amountClaimed
-    ? Number(airdropsCreated._sum.amountClaimed).toFixed(2)
-    : '0.00';
 
-  const embed = new EmbedBuilder().setTitle('📊 Your Stats').setColor(0x5865f2).setTimestamp();
+  const createdTotals = formatTokenTotals(airdropsCreated.totals);
+  const wonTotals = formatTokenTotals(airdropsWon.totals);
+
+  const embed = new EmbedBuilder()
+    .setTitle(`📊 Your Stats — ${message.author.username}`)
+    .setThumbnail(message.author.displayAvatarURL())
+    .setColor(0x5865f2)
+    .setTimestamp();
 
   embed.addFields(
     {
@@ -2929,14 +2921,14 @@ async function handleStats(message: Message) {
     },
     {
       name: '🎁 Airdrops Created',
-      value: `**${airdropsCreated._count.id}** airdrops\n**${airdropTotal}** distributed`,
+      value: `**${airdropsCreated.count}** airdrops${
+        createdTotals ? `\n${createdTotals} distributed` : ''
+      }`,
       inline: true,
     },
     {
       name: '🏆 Airdrops Won',
-      value: `**${airdropsWon.claims}** claims${
-        airdropsWon.breakdown ? `\n${airdropsWon.breakdown}` : ''
-      }`,
+      value: `**${airdropsWon.count}** claims${wonTotals ? `\n${wonTotals}` : ''}`,
       inline: true,
     }
   );
