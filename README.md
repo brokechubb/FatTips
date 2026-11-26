@@ -112,7 +112,6 @@ Track community engagement and personal performance.
 /leaderboard type:rain              # Top rain senders
 /leaderboard type:guild             # Server-wide stats
 /stats                               # Your tipping stats (sent, received, created, won)
-/stats @user                         # Another user's stats
 ```
 
 ### 8. Wallet Management
@@ -161,7 +160,7 @@ For power users and servers that prefer classic text commands, FatTips supports 
 - `fbalance` — Check funds
 - `fdeposit` — Show deposit address with QR code
 - `fhistory` — View last 3 transactions
-- `fstats [@user]` — View tipping stats
+- `fstats` — View your tipping stats
 - `flb [airdrops|rain|guild] [limit]` — View leaderboards
 - `fwallet create|export-key` — Wallet management
 - `fsetprefix <new>` — Change server prefix (Admin only)

@@ -44,7 +44,7 @@ The Discord bot is the primary user interface for FatTips.
 - `/deposit` - Show deposit address with QR code
 - `/history` - View transaction history
 - `/leaderboard` - View top tippers
-- `/stats [@user]` - View tipping stats
+- `/stats` - View your tipping stats
 - `/withdraw <amount> <address>` - Withdraw to external wallet
 
 ### Admin Commands
@@ -65,7 +65,7 @@ The default prefix is `f`.
 - `fbalance` - Check balance
 - `fdeposit` - Show deposit address
 - `fhistory` - View history
-- `fstats [@user]` - View tipping stats
+- `fstats` - View your tipping stats
 - `flb [airdrops|rain|guild]` - View leaderboards
 - `fsetprefix` - Change prefix (Admin)
 - `fsetrole <airdrop|rain> @Role` - Gate a feature to a role (Admin)

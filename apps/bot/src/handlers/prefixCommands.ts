@@ -13,6 +13,7 @@ import {
 import { Connection } from '@solana/web3.js';
 import { prisma } from 'fattips-database';
 import { logger } from '../utils/logger';
+import { getAirdropWinnings } from '../utils/airdrop-stats';
 import {
   PriceService,
   TOKEN_MINTS,
@@ -2863,20 +2864,14 @@ async function showPrefixGuildStats(message: Message, guildId: string) {
 
 // ============ STATS ============
 async function handleStats(message: Message) {
-  const mentionedUser = message.mentions.users.first();
-  const targetId = mentionedUser?.id || message.author.id;
-  const isSelf = targetId === message.author.id;
+  const targetId = message.author.id;
 
   const user = await prisma.user.findUnique({
     where: { discordId: targetId },
   });
 
   if (!user) {
-    await message.reply(
-      isSelf
-        ? "You don't have a wallet yet! Use `f wallet create` to get started."
-        : `<@${targetId}> doesn't have a wallet yet.`
-    );
+    await message.reply("You don't have a wallet yet! Use `f wallet create` to get started.");
     return;
   }
 
@@ -2909,11 +2904,7 @@ async function handleStats(message: Message) {
     _count: { id: true },
   });
 
-  const airdropsWon = await prisma.airdropParticipant.count({
-    where: {
-      userId: targetId,
-    },
-  });
+  const airdropsWon = await getAirdropWinnings(targetId);
 
   const sentTotal = sentTips._sum.amountUsd ? Number(sentTips._sum.amountUsd).toFixed(2) : '0.00';
   const receivedTotal = receivedTips._sum.amountUsd
@@ -2923,9 +2914,7 @@ async function handleStats(message: Message) {
     ? Number(airdropsCreated._sum.amountClaimed).toFixed(2)
     : '0.00';
 
-  const title = isSelf ? '📊 Your Stats' : `📊 ${mentionedUser!.username}'s Stats`;
-
-  const embed = new EmbedBuilder().setTitle(title).setColor(0x5865f2).setTimestamp();
+  const embed = new EmbedBuilder().setTitle('📊 Your Stats').setColor(0x5865f2).setTimestamp();
 
   embed.addFields(
     {
@@ -2945,7 +2934,9 @@ async function handleStats(message: Message) {
     },
     {
       name: '🏆 Airdrops Won',
-      value: `**${airdropsWon}** claims`,
+      value: `**${airdropsWon.claims}** claims${
+        airdropsWon.breakdown ? `\n${airdropsWon.breakdown}` : ''
+      }`,
       inline: true,
     }
   );

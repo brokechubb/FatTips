@@ -6,27 +6,22 @@ import {
   InteractionContextType,
 } from 'discord.js';
 import { prisma } from 'fattips-database';
+import { getAirdropWinnings } from '../utils/airdrop-stats';
 
 export const data = new SlashCommandBuilder()
   .setName('stats')
-  .setDescription('View tipping stats for yourself or another user')
+  .setDescription('View your tipping stats')
   .setDefaultMemberPermissions(PermissionFlagsBits.UseApplicationCommands)
   .setContexts([
     InteractionContextType.Guild,
     InteractionContextType.BotDM,
     InteractionContextType.PrivateChannel,
-  ])
-  .addUserOption((option) =>
-    option
-      .setName('user')
-      .setDescription('User to view stats for (default: yourself)')
-      .setRequired(false)
-  );
+  ]);
 
 export async function execute(interaction: ChatInputCommandInteraction) {
   await interaction.deferReply({ ephemeral: true });
 
-  const targetUser = interaction.options.getUser('user') || interaction.user;
+  const targetUser = interaction.user;
 
   try {
     const user = await prisma.user.findUnique({
@@ -35,10 +30,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
 
     if (!user) {
       await interaction.editReply({
-        content:
-          targetUser.id === interaction.user.id
-            ? "You don't have a wallet yet! Use `/wallet create` to get started."
-            : `<@${targetUser.id}> doesn't have a wallet yet.`,
+        content: "You don't have a wallet yet! Use `/wallet create` to get started.",
       });
       return;
     }
@@ -72,11 +64,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       _count: { id: true },
     });
 
-    const airdropsWon = await prisma.airdropParticipant.count({
-      where: {
-        userId: targetUser.id,
-      },
-    });
+    const airdropsWon = await getAirdropWinnings(targetUser.id);
 
     const sentTotal = sentTips._sum.amountUsd ? Number(sentTips._sum.amountUsd).toFixed(2) : '0.00';
     const receivedTotal = receivedTips._sum.amountUsd
@@ -86,10 +74,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       ? Number(airdropsCreated._sum.amountClaimed).toFixed(2)
       : '0.00';
 
-    const isSelf = targetUser.id === interaction.user.id;
-    const title = isSelf ? '📊 Your Stats' : `📊 ${targetUser.username}'s Stats`;
-
-    const embed = new EmbedBuilder().setTitle(title).setColor(0x5865f2).setTimestamp();
+    const embed = new EmbedBuilder().setTitle('📊 Your Stats').setColor(0x5865f2).setTimestamp();
 
     embed.addFields(
       {
@@ -109,7 +94,9 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       },
       {
         name: '🏆 Airdrops Won',
-        value: `**${airdropsWon}** claims`,
+        value: `**${airdropsWon.claims}** claims${
+          airdropsWon.breakdown ? `\n${airdropsWon.breakdown}` : ''
+        }`,
         inline: true,
       }
     );
