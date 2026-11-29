@@ -81,6 +81,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
           `\`${prefix}leaderboard\` - View server leaderboards (airdrops/rain).\n` +
           `\`${prefix}setprefix <new>\` - Change server prefix (Admin only).\n` +
           `\`${prefix}setrole <airdrop|rain> @Role\` - Gate airdrops/rain to a role (Admin only).\n` +
+          `\`${prefix}toggle <airdrop|rain> [on|off]\` - Enable/disable airdrops or rain (Admin only).\n` +
           `*Slash:* \`/history\`, \`/stats\`, \`/leaderboard\`, \`/config\``,
       },
       {

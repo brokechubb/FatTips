@@ -131,6 +131,10 @@ model GuildSettings {
   // can create AND receive/claim the corresponding feature. null = unrestricted.
   airdropRoleId  String?
   rainRoleId     String?
+  // Per-guild feature switches. When false, the feature cannot be created or
+  // received in this guild (admins can still manage settings).
+  airdropEnabled Boolean @default(true)
+  rainEnabled    Boolean @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

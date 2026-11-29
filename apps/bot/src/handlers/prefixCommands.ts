@@ -42,6 +42,8 @@ import {
   canCreateFeature,
   getGateSettings,
   getRequiredRole,
+  isFeatureEnabled,
+  setFeatureEnabled,
   setGateRole,
   Feature,
 } from '../services/guild-gate';
@@ -207,6 +209,9 @@ export async function handlePrefixCommand(message: Message, client: Client) {
         break;
       case 'setrole':
         await handleSetRole(message, args, prefix);
+        break;
+      case 'toggle':
+        await handleToggleFeature(message, args, prefix);
         break;
       default:
         // Unknown command - ignore silently
@@ -583,7 +588,9 @@ async function handleHelp(message: Message, prefix: string) {
       {
         name: '⚙️ Info',
         value:
-          `\`${p}help\` • \`${p}setprefix <new>\`\n` + `*Slash commands available for all actions*`,
+          `\`${p}help\` • \`${p}setprefix <new>\`\n` +
+          `\`${p}setrole <airdrop|rain> @Role\` • \`${p}toggle <airdrop|rain> [on|off]\` (Admin only)\n` +
+          `*Slash commands available for all actions*`,
       },
       {
         name: '🆘 Support',
@@ -1003,7 +1010,8 @@ async function handleTip(message: Message, args: string[], client: Client, prefi
   if (networkWarning) await message.author.send(networkWarning).catch(() => {});
 
   // Send processing message (reuse the adjusted-amount confirmation if present)
-  const processingMsg = adjustedConfirmation ?? (await message.reply('⏳ Processing transaction...'));
+  const processingMsg =
+    adjustedConfirmation ?? (await message.reply('⏳ Processing transaction...'));
 
   // Add to Queue
   try {
@@ -1317,12 +1325,14 @@ async function handleSetRole(message: Message, args: string[], prefix: string) {
   if (args.length === 0) {
     const settings = await getGateSettings(message.guild.id);
     const fmt = (id: string | null) => (id ? `<@&${id}>` : '*Anyone (unrestricted)*');
+    const fmtEnabled = (enabled: boolean) => (enabled ? '✅ Enabled' : '🚫 Disabled');
     await message.reply(
       `⚙️ **FatTips Settings for ${message.guild.name}**\n` +
-        `🎁 Airdrop role: ${fmt(settings.airdropRoleId)}\n` +
-        `🌧️ Rain role: ${fmt(settings.rainRoleId)}\n\n` +
+        `🎁 Airdrops: ${fmtEnabled(settings.airdropEnabled)} — role: ${fmt(settings.airdropRoleId)}\n` +
+        `🌧️ Rain: ${fmtEnabled(settings.rainEnabled)} — role: ${fmt(settings.rainRoleId)}\n\n` +
         `Usage: \`${prefix}setrole <airdrop|rain> @Role\` to gate\n` +
-        `       \`${prefix}setrole <airdrop|rain> clear\` to remove the gate`
+        `       \`${prefix}setrole <airdrop|rain> clear\` to remove the gate\n` +
+        `       \`${prefix}toggle <airdrop|rain> [on|off]\` to enable/disable`
     );
     return;
   }
@@ -1342,7 +1352,9 @@ async function handleSetRole(message: Message, args: string[], prefix: string) {
   if (!roleArg || roleArg.toLowerCase() === 'clear' || roleArg.toLowerCase() === 'off') {
     await setGateRole(message.guild.id, feature, null);
     await message.reply(
-      `✅ **${feature} gating cleared.** Anyone in this server can now create or receive ${feature}s.`
+      `✅ **${feature} gating cleared.** Anyone in this server can now create or receive ${
+        feature === 'airdrop' ? 'airdrops' : 'rain'
+      }.`
     );
     return;
   }
@@ -1368,8 +1380,73 @@ async function handleSetRole(message: Message, args: string[], prefix: string) {
 
   await setGateRole(message.guild.id, feature, roleId);
   await message.reply(
-    `✅ **${feature} gating enabled.** Only members with ${role} (and server admins) can create or receive ${feature}s in this server.`
+    `✅ **${feature} gating enabled.** Only members with ${role} (and server admins) can create or receive ${
+      feature === 'airdrop' ? 'airdrops' : 'rain'
+    } in this server.`
   );
+}
+
+// ============ TOGGLE FEATURE (enable/disable) ============
+async function handleToggleFeature(message: Message, args: string[], prefix: string) {
+  if (!message.guild) {
+    await message.reply('❌ This command can only be used in a server.');
+    return;
+  }
+
+  if (!message.member?.permissions.has(PermissionFlagsBits.Administrator)) {
+    await message.reply('❌ Only administrators can enable or disable features.');
+    return;
+  }
+
+  const featureArg = args[0]?.toLowerCase();
+
+  // No/invalid feature arg -> show current status
+  if (featureArg !== 'airdrop' && featureArg !== 'rain') {
+    const settings = await getGateSettings(message.guild.id);
+    const fmt = (enabled: boolean) => (enabled ? '✅ Enabled' : '🚫 Disabled');
+    await message.reply(
+      `⚙️ **Airdrops:** ${fmt(settings.airdropEnabled)}\n` +
+        `🌧️ **Rain:** ${fmt(settings.rainEnabled)}\n\n` +
+        `Usage: \`${prefix}toggle <airdrop|rain> [on|off]\` (omit on/off to flip the current state)`
+    );
+    return;
+  }
+
+  const feature = featureArg as Feature;
+  const stateArg = args[1]?.toLowerCase();
+
+  let enabled: boolean;
+  if (!stateArg) {
+    enabled = !(await isFeatureEnabled(message.guild.id, feature));
+  } else if (['on', 'enable', 'enabled', 'true'].includes(stateArg)) {
+    enabled = true;
+  } else if (['off', 'disable', 'disabled', 'false'].includes(stateArg)) {
+    enabled = false;
+  } else {
+    await message.reply(
+      `❌ Invalid state. Use \`on\` or \`off\`.\nExample: \`${prefix}toggle ${feature} off\``
+    );
+    return;
+  }
+
+  await setFeatureEnabled(message.guild.id, feature, enabled);
+
+  if (enabled) {
+    await message.reply(
+      `✅ **${feature === 'airdrop' ? 'Airdrops' : 'Rain'} enabled.** Members can now create ${
+        feature === 'airdrop' ? 'and claim airdrops' : 'rain'
+      } in this server.`
+    );
+  } else {
+    await message.reply(
+      `🚫 **${feature === 'airdrop' ? 'Airdrops' : 'Rain'} disabled.** Members can no longer create ${
+        feature === 'airdrop' ? 'or claim airdrops' : 'rain'
+      } in this server.` +
+        (feature === 'airdrop'
+          ? '\nAirdrops that are already active will settle with the members who claimed before it was disabled.'
+          : '')
+    );
+  }
 }
 
 // ============ RAIN ============
@@ -1445,14 +1522,10 @@ async function handleRain(message: Message, args: string[], client: Client, pref
     }
 
     // Find count in args: non-role, non-token args; first is amount, optional second numeric is count
-    const nonMetaArgs = args.filter(
-      (a) => a !== roleArg && !/^(SOL|USDC|USDT)$/i.test(a)
-    );
+    const nonMetaArgs = args.filter((a) => a !== roleArg && !/^(SOL|USDC|USDT)$/i.test(a));
     const numericArgs = nonMetaArgs.filter((a) => /^\d+$/.test(a));
     const constCount =
-      numericArgs.length >= 2
-        ? parseInt(numericArgs[1])
-        : Math.min(roleMembers.size, 25);
+      numericArgs.length >= 2 ? parseInt(numericArgs[1]) : Math.min(roleMembers.size, 25);
 
     const memberIds = [...roleMembers.keys()];
     const shuffled = memberIds.sort(() => 0.5 - Math.random());
@@ -1508,7 +1581,8 @@ async function handleRain(message: Message, args: string[], client: Client, pref
 
     // Pick winners (default: up to 25 random members)
     const numericArgs = args.filter((a) => /^\d+$/.test(a) && a !== args[0]);
-    const count = numericArgs.length >= 1 ? parseInt(numericArgs[0]) : Math.min(candidates.length, 25);
+    const count =
+      numericArgs.length >= 1 ? parseInt(numericArgs[0]) : Math.min(candidates.length, 25);
     const shuffled = candidates.sort(() => 0.5 - Math.random());
     winners = shuffled.slice(0, Math.min(count, candidates.length));
   } else {
@@ -1707,7 +1781,10 @@ async function handleRain(message: Message, args: string[], client: Client, pref
 
     if (available < required) {
       if (tokenSymbol === 'SOL') {
-        const maxPossible = Math.max(0, balances.sol - PREFIX_FEE_BUFFER - MIN_RENT_EXEMPTION - recipientRentReserve);
+        const maxPossible = Math.max(
+          0,
+          balances.sol - PREFIX_FEE_BUFFER - MIN_RENT_EXEMPTION - recipientRentReserve
+        );
         if (maxPossible > 0 && maxPossible < totalAmountToken) {
           const adjustedPerUser = maxPossible / recipientWallets.length;
           const confirmBtn = new ButtonBuilder()
@@ -1754,7 +1831,9 @@ async function handleRain(message: Message, args: string[], client: Client, pref
             });
             collector.on('end', (_collected, reason) => {
               if (reason === 'time') {
-                confirmation.edit({ content: '❌ Rain timed out.', components: [] }).catch(() => {});
+                confirmation
+                  .edit({ content: '❌ Rain timed out.', components: [] })
+                  .catch(() => {});
                 resolve(false);
               }
             });
@@ -1858,12 +1937,8 @@ async function handleVcTip(message: Message, args: string[], client: Client, pre
     return;
   }
 
-  // Per-guild role gating — voice tips follow the rain gate
-  const gate = await canCreateFeature(message.member, 'rain');
-  if (!gate.allowed) {
-    await message.reply(gate.reason ?? '❌ You cannot send voice tips in this server.');
-    return;
-  }
+  // Per-guild access control does not apply to voice tips — they are
+  // independent of the rain role gate and the rain on/off switch.
 
   // Usage: %vctip <amount> [count]
   if (args.length < 1) {
@@ -1888,7 +1963,7 @@ async function handleVcTip(message: Message, args: string[], client: Client, pre
 
   // Collect all human members in the voice channel (excluding sender)
   const voiceStates = message.guild.voiceStates.cache;
-  let candidates: string[] = [];
+  const candidates: string[] = [];
   for (const [stateUserId, state] of voiceStates) {
     if (state.channelId !== voiceChannelId) continue;
     if (stateUserId === message.author.id) continue;
@@ -1899,24 +1974,9 @@ async function handleVcTip(message: Message, args: string[], client: Client, pre
     candidates.push(stateUserId);
   }
 
-  // Per-guild role gating: only members with the rain gate role may receive
-  const rainRoleId = await getRequiredRole(message.guild.id, 'rain');
-  if (rainRoleId) {
-    const memberFetch = await message.guild.members
-      .fetch({ user: candidates, limit: 100 })
-      .catch(() => null);
-    candidates = candidates.filter((id) => {
-      const m = memberFetch?.get(id);
-      if (!m) return false;
-      return m.roles.cache.has(rainRoleId);
-    });
-  }
-
   if (candidates.length === 0) {
     await message.reply(
-      rainRoleId
-        ? `❌ No one in **${voiceChannel.name}** has <@&${rainRoleId}> (excluding you and bots).`
-        : `❌ No one else is in **${voiceChannel.name}** to tip! (excluding you and bots)`
+      `❌ No one else is in **${voiceChannel.name}** to tip! (excluding you and bots)`
     );
     return;
   }
@@ -2537,20 +2597,22 @@ async function handleAirdrop(message: Message, args: string[], client: Client, p
         `⏳ Ends: <t:${endTimestamp}:R>`
     )
     .setColor(0x00ff00)
-  .addFields(
-    {
-      name: 'Pot Size',
-      value: `${amountToken.toFixed(2)} ${tokenSymbol} (~$${usdValue.toFixed(2)})`,
-      inline: true,
-    },
-    { name: 'Max Winners', value: maxWinners ? `${maxWinners}` : 'Unlimited', inline: true },
-    {
-      name: 'Airdrop Wallet',
-      value: `[${poolWallet.address.substring(0, 6)}...${poolWallet.address.substring(poolWallet.address.length - 4)}](https://solscan.io/account/${poolWallet.address})`,
-      inline: true,
-    }
-  )
-  .setFooter({ text: 'Funds are held securely in a temporary wallet. Residual gas is returned after settlement.' });
+    .addFields(
+      {
+        name: 'Pot Size',
+        value: `${amountToken.toFixed(2)} ${tokenSymbol} (~$${usdValue.toFixed(2)})`,
+        inline: true,
+      },
+      { name: 'Max Winners', value: maxWinners ? `${maxWinners}` : 'Unlimited', inline: true },
+      {
+        name: 'Airdrop Wallet',
+        value: `[${poolWallet.address.substring(0, 6)}...${poolWallet.address.substring(poolWallet.address.length - 4)}](https://solscan.io/account/${poolWallet.address})`,
+        inline: true,
+      }
+    )
+    .setFooter({
+      text: 'Funds are held securely in a temporary wallet. Residual gas is returned after settlement.',
+    });
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
@@ -2613,7 +2675,9 @@ async function handleDeposit(message: Message, prefix: string) {
       name: 'Solana Address',
       value: `\`\`\`\n${user.walletPubkey}\n\`\`\``,
     })
-    .setDescription('Scan with your Solana wallet app or copy the address above to deposit SOL, USDC, or USDT.')
+    .setDescription(
+      'Scan with your Solana wallet app or copy the address above to deposit SOL, USDC, or USDT.'
+    )
     .setColor(0x00aaff)
     .setTimestamp();
 

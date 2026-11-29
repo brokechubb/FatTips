@@ -165,21 +165,30 @@ For power users and servers that prefer classic text commands, FatTips supports 
 - `fwallet create|export-key` — Wallet management
 - `fsetprefix <new>` — Change server prefix (Admin only)
 - `fsetrole <airdrop|rain> @Role` — Gate airdrops/rain to a role (Admin only)
+- `ftoggle <airdrop|rain> [on|off]` — Enable/disable airdrops or rain (Admin only)
 - `fhelp` — List all commands
 
-*Slash equivalents:* `/rain voice:true`, `/vctip`, `/config role`, `/config view`.
+*Slash equivalents:* `/rain voice:true`, `/vctip`, `/config role`, `/config toggle`, `/config view`.
 
-### 13. Per-Server Role Gating
+### 13. Per-Server Access Control
 
-Server admins can restrict airdrops and rain (including voice tips) to members holding a specific role, using `/config role` or `fsetrole`. When a gate is set, only members with that role (plus admins) can **create** or **receive** the gated feature.
+Server admins can restrict airdrops and rain to members holding a specific role, using `/config role` or `fsetrole`. When a gate is set, only members with that role (plus admins) can **create** or **receive** the gated feature. Voice tips (`/vctip`, `f vctip`) are independent of the rain gate and always available.
 
 ```
 /config role feature:Airdrop role:@Members   # Gate airdrops to @Members
-/config role feature:Rain role:@Members      # Gate rain/vctip to @Members
+/config role feature:Rain role:@Members      # Gate rain to @Members
 /config view                                  # Show current settings
 ```
 
 Clearing the role (`/config role` with no role, or `fsetrole <feature> clear`) removes the gate.
+
+Admins can also switch a feature off entirely with `/config toggle` or `f toggle`. A disabled feature cannot be created or claimed by anyone; voice tips are unaffected by the rain switch. Airdrops that are already active still settle with the members who claimed before they were disabled.
+
+```
+/config toggle feature:Airdrop enabled:false   # Disable airdrops
+/f toggle rain off                             # Disable rain
+/f toggle airdrop                              # Flip the current state
+```
 
 ### 14. REST API
 

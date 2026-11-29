@@ -3,7 +3,13 @@ import * as Sentry from '@sentry/node';
 import { prisma } from 'fattips-database';
 import { withDatabaseRetry } from 'fattips-database/dist/utils';
 import { logger, logTransaction } from '../utils/logger';
-import { TransactionService, WalletService, BalanceService, PriceService, TOKEN_MINTS } from 'fattips-solana';
+import {
+  TransactionService,
+  WalletService,
+  BalanceService,
+  PriceService,
+  TOKEN_MINTS,
+} from 'fattips-solana';
 import { AirdropPoolService, MIN_RENT_EXEMPTION } from 'fattips-shared';
 import { Connection, PublicKey } from '@solana/web3.js';
 import { canReceiveFeature, getGateSettings } from './guild-gate';
@@ -137,12 +143,21 @@ export class AirdropService {
         return;
       }
 
-      // Per-guild role gating — only configured role may claim airdrops.
-      // Airdrops created before a role was set (or in a guild without gating) are unrestricted.
+      // Per-guild access control — claims are blocked when airdrops are
+      // disabled, and restricted to the configured role when a role is set.
+      // Airdrops created before a role was set (or in a guild without gating)
+      // are unrestricted.
       if (airdrop.guildId) {
+        const settings = await getGateSettings(airdrop.guildId);
+        if (!settings.airdropEnabled) {
+          await interaction.editReply({
+            content: '🚫 Airdrops are disabled in this server.',
+          });
+          return;
+        }
+
         const allowed = await canReceiveFeature(interaction.member, 'airdrop');
         if (!allowed) {
-          const settings = await getGateSettings(airdrop.guildId);
           const roleId = settings.airdropRoleId;
           await interaction.editReply({
             content: roleId
@@ -276,7 +291,10 @@ export class AirdropService {
         logger.info(`Airdrop ${airdropId} reached max participants. Settling...`);
         setImmediate(() => {
           this.settleAirdrop(updatedAirdrop, interaction.client).catch((err) => {
-            logger.error(`[AIRDROP] Settlement failed for ${airdropId} after max participants reached:`, err);
+            logger.error(
+              `[AIRDROP] Settlement failed for ${airdropId} after max participants reached:`,
+              err
+            );
             Sentry.captureException(err, { tags: { airdropId, trigger: 'max_participants' } });
           });
         });
@@ -966,9 +984,7 @@ export class AirdropService {
           where: { id: airdrop.id },
           data: {
             status: 'SETTLED',
-            amountClaimed: Number.isFinite(totalPaidAmount)
-              ? totalPaidAmount.toFixed(9)
-              : '0', // Defensive guard for Decimal safety
+            amountClaimed: Number.isFinite(totalPaidAmount) ? totalPaidAmount.toFixed(9) : '0', // Defensive guard for Decimal safety
             settledAt: new Date(),
           },
         })
@@ -1027,9 +1043,11 @@ export class AirdropService {
             })
           );
           if (airdrop.poolWalletAddress) {
-            await this.poolService.releaseWallet(airdrop.poolWalletAddress, airdrop.id).catch(
-              (e: unknown) => logger.error('[AIRDROP] Failed to release pool wallet after max retries:', e)
-            );
+            await this.poolService
+              .releaseWallet(airdrop.poolWalletAddress, airdrop.id)
+              .catch((e: unknown) =>
+                logger.error('[AIRDROP] Failed to release pool wallet after max retries:', e)
+              );
           }
         } catch (failError) {
           logger.error(

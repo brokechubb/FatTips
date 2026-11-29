@@ -23,7 +23,6 @@ import {
 import { Connection, PublicKey } from '@solana/web3.js';
 import { getAssociatedTokenAddress, getAccount } from '@solana/spl-token';
 import { networkMonitor } from '../index';
-import { canCreateFeature, getRequiredRole } from '../services/guild-gate';
 
 // Rent reserves come from fattips-shared, which tracks SIMD-0437.
 const MIN_SOL_FOR_GAS = 0.001;
@@ -44,7 +43,9 @@ export const data = new SlashCommandBuilder()
   .addStringOption((option) =>
     option
       .setName('amount')
-      .setDescription('Amount to tip (e.g., $5, 0.5 SOL, 10 USDC). Total in split mode, per-user in each mode')
+      .setDescription(
+        'Amount to tip (e.g., $5, 0.5 SOL, 10 USDC). Total in split mode, per-user in each mode'
+      )
       .setRequired(true)
   )
   .addStringOption((option) =>
@@ -71,20 +72,16 @@ export const data = new SlashCommandBuilder()
 
 export async function execute(interaction: ChatInputCommandInteraction) {
   if (!interaction.guild || !interaction.member) {
-    await interaction.reply({ content: '❌ Voice channel tips can only be used in a server.', ephemeral: true });
+    await interaction.reply({
+      content: '❌ Voice channel tips can only be used in a server.',
+      ephemeral: true,
+    });
     return;
   }
 
   const amountStr = interaction.options.getString('amount', true);
   const mode = interaction.options.getString('mode') || 'split';
   const tokenPreference = interaction.options.getString('token') || 'SOL';
-
-  // Per-guild role gating — voice tips follow the rain gate
-  const gate = await canCreateFeature(interaction.member, 'rain');
-  if (!gate.allowed) {
-    await interaction.reply({ content: gate.reason ?? '❌ You cannot send voice tips here.', ephemeral: true });
-    return;
-  }
 
   // Resolve the sender's current voice channel (fetch full member — API members lack voice state)
   const senderMember = await interaction.guild.members.fetch(interaction.user.id);
@@ -120,7 +117,9 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     for (const [stateUserId, state] of voiceStates) {
       if (state.channelId !== voiceChannelId) continue;
       if (stateUserId === interaction.user.id) continue;
-      const member = interaction.guild.members.cache.get(stateUserId) ?? (await interaction.guild.members.fetch(stateUserId).catch(() => null));
+      const member =
+        interaction.guild.members.cache.get(stateUserId) ??
+        (await interaction.guild.members.fetch(stateUserId).catch(() => null));
       if (!member || member.user.bot) continue;
       memberIds.push(stateUserId);
     }
@@ -132,26 +131,9 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       return;
     }
 
-    // Per-guild role gating: only members with the rain gate role may receive
-    const rainRoleId = await getRequiredRole(interaction.guildId!, 'rain');
+    // Per-guild access control does not apply to voice tips — they are
+    // independent of the rain role gate and the rain on/off switch.
     let eligibleIds = memberIds;
-    if (rainRoleId) {
-      const memberFetch = await interaction.guild.members
-        .fetch({ user: memberIds, limit: 100 })
-        .catch(() => null);
-      eligibleIds = memberIds.filter((id) => {
-        const m = memberFetch?.get(id);
-        if (!m) return false;
-        return m.roles.cache.has(rainRoleId);
-      });
-
-      if (eligibleIds.length === 0) {
-        await interaction.editReply({
-          content: `❌ No one in **${voiceChannel.name}** has <@&${rainRoleId}> (excluding you and bots).`,
-        });
-        return;
-      }
-    }
 
     // Cap at Solana transaction size limits (random selection, like /rain)
     const isCapped = eligibleIds.length > MAX_RECIPIENTS;
@@ -283,7 +265,11 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     } else if (parsedAmount.type === 'usd') {
       let conversion: ConversionResult | null = null;
       try {
-        conversion = await priceService.convertUsdToToken(parsedAmount.value, tokenMint, tokenSymbol);
+        conversion = await priceService.convertUsdToToken(
+          parsedAmount.value,
+          tokenMint,
+          tokenSymbol
+        );
       } catch {
         conversion = null;
       }

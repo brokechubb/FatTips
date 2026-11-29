@@ -115,9 +115,9 @@ docker save fattips-bot:latest fattips-api:latest | gzip | ssh -p $SERVER_PORT -
 # `docker compose run` starts a one-off container on the same Docker network
 # so the `postgres` hostname in DATABASE_URL resolves correctly.
 echo "🐘 Running database migrations (against new image)..."
-# Migration 20260729000000_add_role_gating adds nullable airdropRoleId/rainRoleId
-# columns to GuildSettings for per-server role gating (airdrops & rain).
-# Safe, non-breaking: existing rows default to NULL (unrestricted).
+# Migration 20261129000000_add_feature_toggles adds the per-guild airdropEnabled /
+# rainEnabled switches to GuildSettings. Safe and non-breaking: existing rows
+# default to true (features stay enabled).
 ssh -p $SERVER_PORT -o ConnectTimeout=30 $SERVER_USER@$SERVER_HOST "cd $REMOTE_DIR && docker compose run --rm bot pnpm --filter fattips-database migrate:prod"
 
 # 4. Sync Configuration Files
@@ -173,10 +173,12 @@ ssh -p $SERVER_PORT -o ConnectTimeout=30 $SERVER_USER@$SERVER_HOST << EOF
   
   echo ""
   echo "📋 Post-deploy notes:"
-  echo "   • Per-guild role gating is now available (airdrops & rain)."
-  echo "     Admins can configure it via /config role or 'f setrole'."
-  echo "     No action required — defaults to unrestricted (null)."
-  echo "     Existing in-flight airdrops remain claimable by anyone."
+  echo "   • Per-guild feature switches are now available (airdrops & rain)."
+  echo "     Admins can use /config toggle or 'f toggle' to enable/disable them,"
+  echo "     and /config role or 'f setrole' to gate them to a role."
+  echo "     Defaults to enabled — no action required."
+  echo "     Airdrops already active keep settling with members who claimed, and"
+  echo "     voice tips (/vctip, f vctip) are no longer gated by rain."
   echo ""
   echo "✅ Deployment complete!"
   docker compose ps

@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Admins can disable airdrops and rain per server** — new `airdropEnabled` / `rainEnabled` columns on `GuildSettings` (default `true`). `/config toggle feature:<airdrop|rain> enabled:<true|false>` or `f toggle <airdrop|rain> [on|off]` flips them; `f setrole` with no args and `/config view` show the current state. When a feature is disabled, members can neither create nor claim it, not even admins can create it, and airdrops that were already active settle with the members who claimed before the switch. Role gating is unchanged and independent of the on/off switch. Voice tips are not affected by the rain switch or role gate.
+
 ### Changed
+
+- **Voice tips no longer follow the rain gate** — `/vctip` and `f vctip` used to be blocked by `rainRoleId` / `rainEnabled` and filtered recipients to members holding the rain role. They are now independent: the rain role gate and `f toggle rain off` only affect rain itself, while voice tips remain available to everyone and tip every human in the channel. The `vctip` docs and help text no longer describe it as rain-gated.
 
 - **`/stats` and `f stats` only show your own stats and now break down airdrop winnings by token** — the slash command's `user` option and prefix-command mention targeting were removed, so users can no longer look up another member's tipping history. Both paths now always query the command author. The 🏆 Airdrops Won field also shows the total amount won per token (e.g. `1.5 SOL · 20 USDC`) next to the claim count, using a shared `getAirdropWinnings` helper so slash and prefix output stay identical.
 - **Stats accuracy fixes** — 🎁 Airdrops Created and the creator leaderboards now include `RECLAIMED` airdrops, which had already paid winners before leftover funds were reclaimed (`amountClaimed` is preserved). Production had 85 such airdrops worth 94.45 tokens that were previously invisible. 🏆 Airdrops Won now counts only `TRANSFERRED` payouts instead of every participation row, so claims that lost an oversubscribed draw, are still active, or belong to failed airdrops are no longer counted as wins (101 pending claims globally). The REST API `/leaderboard` defaults were updated to match.

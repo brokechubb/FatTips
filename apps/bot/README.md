@@ -50,6 +50,7 @@ The Discord bot is the primary user interface for FatTips.
 ### Admin Commands
 
 - `/config role feature:<airdrop|rain> role:@Role` - Gate a feature to a role
+- `/config toggle feature:<airdrop|rain> enabled:<true|false>` - Enable or disable airdrops/rain
 - `/config view` - Show current per-server settings
 
 ### Prefix Commands
@@ -69,6 +70,7 @@ The default prefix is `f`.
 - `flb [airdrops|rain|guild]` - View leaderboards
 - `fsetprefix` - Change prefix (Admin)
 - `fsetrole <airdrop|rain> @Role` - Gate a feature to a role (Admin)
+- `ftoggle <airdrop|rain> [on|off]` - Enable/disable airdrops or rain (Admin)
 
 ## Intents
 
