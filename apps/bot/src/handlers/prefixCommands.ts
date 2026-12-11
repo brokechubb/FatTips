@@ -31,6 +31,7 @@ import {
 import {
   AirdropPoolService,
   MIN_RENT_EXEMPTION,
+  RAIN_ACTIVITY_WINDOW_MINUTES,
   TOKEN_ACCOUNT_RENT_EXEMPTION,
 } from 'fattips-shared';
 import { activityService } from '../services/activity';
@@ -38,6 +39,8 @@ import { transactionQueue, generateJobId } from '../queues/transaction.queue';
 import { networkMonitor } from '../index';
 import { sendPrivateKeyDM, scheduleKeyRedaction } from '../utils/keyCleanup';
 import { generateDepositQR } from '../utils/qr';
+import { fetchMembersByIds } from '../utils/member-fetch';
+import { pickWeightedRandom } from '../utils/weighted-random';
 import {
   canCreateFeature,
   getGateSettings,
@@ -133,8 +136,8 @@ function formatTokenAmount(amount: number): string {
 /**
  * Handle prefix commands ($$command or custom prefix)
  */
-export async function handlePrefixCommand(message: Message, client: Client) {
-  if (message.author.bot) return;
+export async function handlePrefixCommand(message: Message, client: Client): Promise<boolean> {
+  if (message.author.bot) return false;
 
   // Get the prefix for this guild (or default for DMs)
   const prefix = await getGuildPrefix(message.guild?.id || null);
@@ -152,10 +155,10 @@ export async function handlePrefixCommand(message: Message, client: Client) {
     commandName = args.shift()?.toLowerCase();
   } else {
     // Not a command
-    return;
+    return false;
   }
 
-  if (!commandName) return;
+  if (!commandName) return false;
 
   try {
     switch (commandName) {
@@ -214,13 +217,15 @@ export async function handlePrefixCommand(message: Message, client: Client) {
         await handleToggleFeature(message, args, prefix);
         break;
       default:
-        // Unknown command - ignore silently
-        break;
+        // Unknown command - ignore silently, but treat as chat activity
+        return false;
     }
   } catch (error) {
     logger.error(`Error in prefix command ${commandName}:`, error);
     await message.reply('❌ An error occurred. Please try again.').catch(() => {});
   }
+
+  return true;
 }
 
 // ============ SWAP ============
@@ -1586,21 +1591,25 @@ async function handleRain(message: Message, args: string[], client: Client, pref
     const shuffled = candidates.sort(() => 0.5 - Math.random());
     winners = shuffled.slice(0, Math.min(count, candidates.length));
   } else {
-    // --- Channel-based rain (original behavior) ---
+    // --- Channel-based rain ---
     const count = parseInt(args[1]) || 5;
 
-    // Get active users
-    const activeUserIds = await activityService.getActiveUsers(message.channel.id, 15);
-    let candidates = activeUserIds.filter((id: string) => id !== message.author.id);
+    // Get active chatters with their qualifying message counts
+    const activeChatters = await activityService.getActiveChatters(
+      message.channel.id,
+      RAIN_ACTIVITY_WINDOW_MINUTES
+    );
+    let candidates = activeChatters.filter((chatter) => chatter.userId !== message.author.id);
 
     // Per-guild role gating: only members with the rain gate role may receive rain
     const rainRoleId = await getRequiredRole(message.guild.id, 'rain');
     if (rainRoleId) {
-      const memberFetch = await message.guild.members
-        .fetch({ user: candidates, limit: 100 })
-        .catch(() => null);
-      candidates = candidates.filter((id) => {
-        const m = memberFetch?.get(id);
+      const memberFetch = await fetchMembersByIds(
+        message.guild,
+        candidates.map((chatter) => chatter.userId)
+      );
+      candidates = candidates.filter((chatter) => {
+        const m = memberFetch?.get(chatter.userId);
         if (!m) return false;
         return m.roles.cache.has(rainRoleId);
       });
@@ -1615,9 +1624,11 @@ async function handleRain(message: Message, args: string[], client: Client, pref
       return;
     }
 
-    // Pick winners
-    const shuffled = candidates.sort(() => 0.5 - Math.random());
-    winners = shuffled.slice(0, Math.min(count, candidates.length));
+    // Pick winners — more qualifying messages means better odds
+    winners = pickWeightedRandom(
+      candidates.map((chatter) => ({ item: chatter.userId, weight: chatter.messageCount })),
+      count
+    );
   }
 
   // Parse amount (common to all paths)

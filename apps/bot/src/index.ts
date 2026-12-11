@@ -8,6 +8,7 @@ import { AirdropService } from './services/airdrop';
 import { activityService } from './services/activity';
 import { handlePrefixCommand } from './handlers/prefixCommands';
 import { logger } from './utils/logger';
+import { isMeaningfulChatMessage } from './utils/activity-filter';
 import { handleTipSelectMenu, handleTipModal } from './handlers/tipInteractions';
 import {
   handleBalanceDeposit,
@@ -97,11 +98,16 @@ client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return;
 
   // Handle prefix commands (works in guilds and DMs)
-  await handlePrefixCommand(message, client);
+  const handledCommand = await handlePrefixCommand(message, client);
 
-  // Track activity for rain command (guilds only)
-  if (message.guild) {
-    activityService.recordActivity(message.author.id, message.channelId);
+  // Track activity for rain command (guilds only). Bot commands and low-effort
+  // messages ("gg", "good luck", emoji-only) do not count toward rain eligibility.
+  if (
+    !handledCommand &&
+    message.guild &&
+    isMeaningfulChatMessage(message.content, message.attachments.size > 0)
+  ) {
+    activityService.recordActivity(message.author.id, message.channelId, message.id);
   }
 });
 

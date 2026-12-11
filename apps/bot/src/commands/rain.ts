@@ -13,6 +13,7 @@ import {
 import { prisma } from 'fattips-database';
 import {
   MIN_RENT_EXEMPTION,
+  RAIN_ACTIVITY_WINDOW_MINUTES,
   TOKEN_ACCOUNT_RENT_EXEMPTION as ATA_RENT_EXEMPTION,
 } from 'fattips-shared';
 import { logTransaction } from '../utils/logger';
@@ -29,6 +30,8 @@ import { Connection, PublicKey } from '@solana/web3.js';
 import { getAssociatedTokenAddress, getAccount } from '@solana/spl-token';
 import { networkMonitor } from '../index';
 import { canCreateFeature, getRequiredRole } from '../services/guild-gate';
+import { fetchMembersByIds } from '../utils/member-fetch';
+import { pickWeightedRandom } from '../utils/weighted-random';
 
 // Rent reserves come from fattips-shared, which tracks SIMD-0437.
 const MIN_SOL_FOR_GAS = 0.001;
@@ -48,7 +51,9 @@ export const data = new SlashCommandBuilder()
   .addStringOption((option) =>
     option
       .setName('amount')
-      .setDescription('Amount to rain (e.g., $10, 1 SOL). Total in split mode, per-user in each mode')
+      .setDescription(
+        'Amount to rain (e.g., $10, 1 SOL). Total in split mode, per-user in each mode'
+      )
       .setRequired(true)
   )
   .addIntegerOption((option) =>
@@ -123,7 +128,10 @@ export async function execute(interaction: ChatInputCommandInteraction) {
   // Per-guild role gating — only configured role may create rain
   const gate = await canCreateFeature(interaction.member, 'rain');
   if (!gate.allowed) {
-    await interaction.reply({ content: gate.reason ?? '❌ You cannot create rain here.', ephemeral: true });
+    await interaction.reply({
+      content: gate.reason ?? '❌ You cannot create rain here.',
+      ephemeral: true,
+    });
     return;
   }
 
@@ -253,20 +261,26 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       const shuffled = candidates.sort(() => 0.5 - Math.random());
       winners = shuffled.slice(0, Math.min(count, candidates.length));
     } else {
-      // --- Channel-based rain (original behavior) ---
-      // 1. Get Active Users
-      const activeUserIds = await activityService.getActiveUsers(interaction.channelId, 15); // Last 15 mins
+      // --- Channel-based rain ---
+      // 1. Get active chatters with their qualifying message counts
+      const activeChatters = await activityService.getActiveChatters(
+        interaction.channelId,
+        RAIN_ACTIVITY_WINDOW_MINUTES
+      );
 
-      // Filter out sender and bots (though listener filters bots)
-      let candidates = activeUserIds.filter((id: string) => id !== interaction.user.id);
+      // Filter out sender (bots are filtered before activity is recorded)
+      let candidates = activeChatters.filter((chatter) => chatter.userId !== interaction.user.id);
 
       // Per-guild role gating: only members with the rain role may receive rain
       const rainRoleId = await getRequiredRole(interaction.guildId!, 'rain');
       if (rainRoleId) {
         // Fetch member objects to check role membership
-        const memberFetch = await interaction.guild.members.fetch({ user: candidates, limit: 100 }).catch(() => null);
-        candidates = candidates.filter((id) => {
-          const m = memberFetch?.get(id);
+        const memberFetch = await fetchMembersByIds(
+          interaction.guild,
+          candidates.map((chatter) => chatter.userId)
+        );
+        candidates = candidates.filter((chatter) => {
+          const m = memberFetch?.get(chatter.userId);
           if (!m) return false;
           return m.roles.cache.has(rainRoleId);
         });
@@ -281,13 +295,12 @@ export async function execute(interaction: ChatInputCommandInteraction) {
         return;
       }
 
-      // Pick Winners
+      // Pick winners — more qualifying messages means better odds
       const count = userCount || 5;
-      // Shuffle candidates
-      const shuffled = candidates.sort(() => 0.5 - Math.random());
-      // Pick top N
-      winners = [];
-      winners.push(...shuffled.slice(0, Math.min(count, candidates.length)));
+      winners = pickWeightedRandom(
+        candidates.map((chatter) => ({ item: chatter.userId, weight: chatter.messageCount })),
+        count
+      );
     }
 
     // 2. Sender Wallet Check
@@ -759,10 +772,10 @@ export async function execute(interaction: ChatInputCommandInteraction) {
           setTimeout(async () => {
             try {
               await sentMsg.edit('🔒 **Key removed for security.**');
-    } catch {
-      // Key redaction failed, non-critical
-    }
-  }, 900000);
+            } catch {
+              // Key redaction failed, non-critical
+            }
+          }, 900000);
 
           const guideEmbed = new EmbedBuilder()
             .setTitle('🚀 Welcome to FatTips')

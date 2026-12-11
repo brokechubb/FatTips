@@ -12,6 +12,9 @@ export function formatAmount(amount: number, decimals: number = 9): string {
 // Export Solana constants
 export * from './constants/solana';
 
+// Export shared activity constants
+export * from './constants/activity';
+
 // Export Redis pub/sub
 export { redisPubSub, REDIS_CHANNELS } from './redis';
 
