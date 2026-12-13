@@ -107,7 +107,7 @@ client.on(Events.MessageCreate, async (message) => {
     message.guild &&
     isMeaningfulChatMessage(message.content, message.attachments.size > 0)
   ) {
-    activityService.recordActivity(message.author.id, message.channelId, message.id);
+    activityService.recordActivity(message.author.id, message.channelId);
   }
 });
 

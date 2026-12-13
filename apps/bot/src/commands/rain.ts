@@ -31,7 +31,6 @@ import { getAssociatedTokenAddress, getAccount } from '@solana/spl-token';
 import { networkMonitor } from '../index';
 import { canCreateFeature, getRequiredRole } from '../services/guild-gate';
 import { fetchMembersByIds } from '../utils/member-fetch';
-import { pickWeightedRandom } from '../utils/weighted-random';
 
 // Rent reserves come from fattips-shared, which tracks SIMD-0437.
 const MIN_SOL_FOR_GAS = 0.001;
@@ -262,25 +261,22 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       winners = shuffled.slice(0, Math.min(count, candidates.length));
     } else {
       // --- Channel-based rain ---
-      // 1. Get active chatters with their qualifying message counts
-      const activeChatters = await activityService.getActiveChatters(
+      // 1. Get users who sent a qualifying message in the window
+      const activeUserIds = await activityService.getActiveUsers(
         interaction.channelId,
         RAIN_ACTIVITY_WINDOW_MINUTES
       );
 
       // Filter out sender (bots are filtered before activity is recorded)
-      let candidates = activeChatters.filter((chatter) => chatter.userId !== interaction.user.id);
+      let candidates = activeUserIds.filter((id) => id !== interaction.user.id);
 
       // Per-guild role gating: only members with the rain role may receive rain
       const rainRoleId = await getRequiredRole(interaction.guildId!, 'rain');
       if (rainRoleId) {
         // Fetch member objects to check role membership
-        const memberFetch = await fetchMembersByIds(
-          interaction.guild,
-          candidates.map((chatter) => chatter.userId)
-        );
-        candidates = candidates.filter((chatter) => {
-          const m = memberFetch?.get(chatter.userId);
+        const memberFetch = await fetchMembersByIds(interaction.guild, candidates);
+        candidates = candidates.filter((id) => {
+          const m = memberFetch?.get(id);
           if (!m) return false;
           return m.roles.cache.has(rainRoleId);
         });
@@ -295,12 +291,10 @@ export async function execute(interaction: ChatInputCommandInteraction) {
         return;
       }
 
-      // Pick winners — more qualifying messages means better odds
+      // Pick winners uniformly from everyone who qualifies
       const count = userCount || 5;
-      winners = pickWeightedRandom(
-        candidates.map((chatter) => ({ item: chatter.userId, weight: chatter.messageCount })),
-        count
-      );
+      const shuffled = candidates.sort(() => 0.5 - Math.random());
+      winners = shuffled.slice(0, Math.min(count, candidates.length));
     }
 
     // 2. Sender Wallet Check

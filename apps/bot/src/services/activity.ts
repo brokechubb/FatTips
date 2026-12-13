@@ -1,32 +1,22 @@
 import { redisActivityService } from 'fattips-shared';
 
-interface MemoryActivity {
-  lastActive: number;
-  timestamps: number[];
-}
-
 export class ActivityService {
   // Fallback in-memory cache for when Redis is unavailable
-  private memoryCache: Map<string, Map<string, MemoryActivity>> = new Map();
+  private memoryCache: Map<string, Map<string, number>> = new Map();
 
   /**
    * Record a user's activity in a channel
    * Writes to both Redis (primary) and memory cache (fallback)
    */
-  async recordActivity(userId: string, channelId: string, messageId?: string): Promise<void> {
-    const now = Date.now();
+  async recordActivity(userId: string, channelId: string): Promise<void> {
     if (!this.memoryCache.has(channelId)) {
       this.memoryCache.set(channelId, new Map());
     }
-    const channelMap = this.memoryCache.get(channelId)!;
-    const entry = channelMap.get(userId) ?? { lastActive: now, timestamps: [] };
-    entry.lastActive = now;
-    entry.timestamps.push(now);
-    channelMap.set(userId, entry);
+    this.memoryCache.get(channelId)!.set(userId, Date.now());
 
     // Try to write to Redis for cross-instance sharing
     try {
-      await redisActivityService.recordActivity(userId, channelId, messageId);
+      await redisActivityService.recordActivity(userId, channelId);
     } catch {
       console.warn('Redis activity write failed, using memory cache only');
     }
@@ -47,42 +37,20 @@ export class ActivityService {
       console.warn('Redis activity read failed, using memory cache');
     }
 
+    // Fallback to memory cache
     const cutoff = Date.now() - minutes * 60 * 1000;
     const channelMap = this.memoryCache.get(channelId);
     if (!channelMap) return [];
 
-    return [...channelMap.entries()]
-      .filter(([, entry]) => entry.lastActive >= cutoff)
-      .map(([userId]) => userId);
-  }
+    const activeUsers: string[] = [];
 
-  /**
-   * Get active users with their qualifying message counts in the window.
-   * Counts weight rain winner selection toward genuinely active chatters.
-   */
-  async getActiveChatters(
-    channelId: string,
-    minutes: number = 15
-  ): Promise<Array<{ userId: string; messageCount: number }>> {
-    try {
-      const counts = await redisActivityService.getActivityCounts(channelId, minutes);
-      if (counts.size > 0) {
-        return [...counts.entries()].map(([userId, messageCount]) => ({ userId, messageCount }));
+    for (const [userId, lastActive] of channelMap.entries()) {
+      if (lastActive >= cutoff) {
+        activeUsers.push(userId);
       }
-    } catch {
-      console.warn('Redis activity count read failed, using memory cache');
     }
 
-    const cutoff = Date.now() - minutes * 60 * 1000;
-    const channelMap = this.memoryCache.get(channelId);
-    if (!channelMap) return [];
-
-    return [...channelMap.entries()]
-      .map(([userId, entry]) => ({
-        userId,
-        messageCount: entry.timestamps.filter((timestamp) => timestamp >= cutoff).length,
-      }))
-      .filter((entry) => entry.messageCount > 0);
+    return activeUsers;
   }
 
   /**
@@ -92,12 +60,9 @@ export class ActivityService {
     const cutoff = Date.now() - 60 * 60 * 1000; // Keep 1 hour
 
     for (const [channelId, userMap] of this.memoryCache.entries()) {
-      for (const [userId, entry] of userMap.entries()) {
-        entry.timestamps = entry.timestamps.filter((timestamp) => timestamp >= cutoff);
-        if (entry.timestamps.length === 0) {
+      for (const [userId, lastActive] of userMap.entries()) {
+        if (lastActive < cutoff) {
           userMap.delete(userId);
-        } else {
-          entry.lastActive = entry.timestamps[entry.timestamps.length - 1];
         }
       }
       if (userMap.size === 0) {
