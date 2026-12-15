@@ -570,7 +570,7 @@ async function handleHelp(message: Message, prefix: string) {
         value:
           `\`${p}tip @user $5\` • \`${p}tip @a @b $10\` (split)\n` +
           `Amounts: \`$5\`, \`0.5 SOL\`, \`10 USDC\`, \`all\`/\`max\`\n` +
-          `\`${p}rain $10 for 5 people\` (active chatters, last 22 min)\n` +
+          `\`${p}rain $10 for 5 people\` (active chatters)\n` +
           `\`${p}rain @role $10 for 5\` (role members)\n` +
           `\`${p}rain vc $10 for 5\` (your voice channel)\n` +
           `\`${p}vctip $10 [count]\` (tip whole voice channel)\n` +

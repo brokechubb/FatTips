@@ -134,7 +134,7 @@ fswap $50 USDC USDT
 Shows who rain would pick from **right now**. Only the person who runs it sees the reply.
 
 ```text
-/active                 # Active chatters in this channel (last 22 minutes)
+/active                 # Active chatters in this channel (recent activity)
 /active scope:voice     # Everyone sitting in voice channels
 ```
 
@@ -178,7 +178,7 @@ frain 0.5 SOL for 3
 
 **How winners are chosen (channel rain)**
 
-- Activity is tracked per channel over a **22-minute** window.
+- Activity is tracked per channel over a rolling recent-activity window (the exact length is intentionally not published).
 - A message counts only if it has **at least two words** and **at least one non-filler word**.
   `gg`, `good luck`, `nice gl`, `lol`, `gm`, emoji-only messages, and prefix bot commands do not
   count. Media posts count; a filler caption on an attachment does not.
@@ -338,7 +338,7 @@ Slash commands also work when FatTips is **user-installed** (used from your acco
 - **Rent reserve:** ~0.00065 SOL per wallet is kept so the account stays active.
 - **Per-recipient minimum:** 0.0001 SOL / 0.01 USDC / 0.01 USDT.
 - **Max recipients per rain/vctip:** 25.
-- **Rain activity window:** 22 minutes.
+- **Rain activity window:** rolling recent activity; the exact length is intentionally undisclosed.
 - **Airdrop minimum duration:** 10 seconds; minimum value: $1.00.
 - **History:** slash max 10 entries; prefix last 3.
 - **Leaderboard limit:** max 20.

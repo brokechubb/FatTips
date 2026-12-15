@@ -66,7 +66,7 @@ Randomly distribute tokens to active users in a channel, to all members of a spe
 /rain amount:$5 count:10 mode:each  # Rain $5 per user to 10 random users
 ```
 
-Channel rain draws from members who sent a **qualifying message in the last 22 minutes** — at least
+Channel rain draws from members who sent a **qualifying message recently** — at least
 two words with one non-filler word, so `gg`, `good luck`, `lol`, emoji-only posts, and bot commands
 do not count. Winners are chosen uniformly at random, and the sender and bots are excluded. The
 count defaults to 5 for channel rain and to everyone eligible (max 25) for role/voice rain.

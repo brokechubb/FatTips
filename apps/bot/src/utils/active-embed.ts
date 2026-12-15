@@ -19,14 +19,12 @@ export function buildActiveEmbed(report: ActiveReport, prefix: string): EmbedBui
 
   if (report.totalEligible === 0) {
     lines.push(
-      isVoice
-        ? 'Nobody else is in voice right now.'
-        : `Nobody has chatted here in the last ${report.windowMinutes} minutes.`
+      isVoice ? 'Nobody else is in voice right now.' : 'Nobody has chatted here recently.'
     );
     lines.push(
       isVoice
         ? 'Join a voice channel and everyone in it shows up here.'
-        : `Activity counts for ${report.windowMinutes} minutes and needs at least two words — "gg" or a lone emoji doesn't count.`
+        : 'Activity counts recent messages with at least two words — "gg" or a lone emoji doesn\'t count.'
     );
   } else {
     lines.push(
@@ -36,7 +34,7 @@ export function buildActiveEmbed(report: ActiveReport, prefix: string): EmbedBui
           } in voice:`
         : `**${report.totalEligible}** ${
             report.totalEligible === 1 ? 'person' : 'people'
-          } active here (last ${report.windowMinutes} min):`
+          } active here:`
     );
 
     let listed = 0;
