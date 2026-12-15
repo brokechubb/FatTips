@@ -40,6 +40,9 @@ import { networkMonitor } from '../index';
 import { sendPrivateKeyDM, scheduleKeyRedaction } from '../utils/keyCleanup';
 import { generateDepositQR } from '../utils/qr';
 import { fetchMembersByIds } from '../utils/member-fetch';
+import { parseRainArgs } from '../utils/rain-args';
+import { buildChannelActiveReport, buildVoiceActiveReport } from '../services/active-users';
+import { buildActiveEmbed } from '../utils/active-embed';
 import {
   canCreateFeature,
   getGateSettings,
@@ -192,6 +195,10 @@ export async function handlePrefixCommand(message: Message, client: Client): Pro
         break;
       case 'rain':
         await handleRain(message, args, client, prefix);
+        break;
+      case 'active':
+      case 'who':
+        await handleActive(message, args, prefix);
         break;
       case 'vctip':
         await handleVcTip(message, args, client, prefix);
@@ -567,9 +574,10 @@ async function handleHelp(message: Message, prefix: string) {
         name: '💸 Tipping & Fun',
         value:
           `\`${p}tip @user $5\` • \`${p}tip 0.1 SOL\`\n` +
-          `\`${p}rain $10 5\` (Active users)\n` +
-          `\`${p}rain @role $10\` (Role members)\n` +
-          `\`${p}rain vc $10\` (Voice channel)\n` +
+          `\`${p}active\` - who's active & rain-eligible\n` +
+          `\`${p}rain $10 for 5 people\` (Active users)\n` +
+          `\`${p}rain @role $10 for 5\` (Role members)\n` +
+          `\`${p}rain vc $10 for 5\` (Voice channel)\n` +
           `\`${p}vctip $10\` (Tip whole voice channel)\n` +
           `\`${p}airdrop $20 10s\``,
       },
@@ -1453,6 +1461,36 @@ async function handleToggleFeature(message: Message, args: string[], prefix: str
   }
 }
 
+// ============ ACTIVE ============
+async function handleActive(message: Message, args: string[], prefix: string) {
+  if (!message.guild) {
+    await message.reply('❌ Activity is only tracked in servers.');
+    return;
+  }
+
+  const scope = args.some((arg) => /^(vc|voice)$/i.test(arg)) ? 'voice' : 'channel';
+
+  try {
+    const report =
+      scope === 'voice'
+        ? await buildVoiceActiveReport(message.guild, message.author.id)
+        : await buildChannelActiveReport(
+            message.guild,
+            message.channelId,
+            'name' in message.channel ? (message.channel.name ?? 'channel') : 'channel',
+            message.author.id
+          );
+
+    await message.reply({
+      embeds: [buildActiveEmbed(report, prefix)],
+      allowedMentions: { parse: [] },
+    });
+  } catch (error) {
+    logger.error('Failed to build active report:', error);
+    await message.reply('❌ Failed to check activity. Please try again.');
+  }
+}
+
 // ============ RAIN ============
 async function handleRain(message: Message, args: string[], client: Client, prefix: string) {
   if (!message.guild) {
@@ -1467,21 +1505,20 @@ async function handleRain(message: Message, args: string[], client: Client, pref
     return;
   }
 
-  // Parse: %rain $10 5 or %rain @role $10 5 or %rain 0.5 SOL 10 or %rain vc $10 5
-  if (args.length < 1) {
+  // Parse: %rain $10 5, %rain $10 for 5 people, %rain @role $10 for 3, %rain vc $10 5
+  const parsedRain = parseRainArgs(args);
+  const { roleId, isVoiceRain } = parsedRain;
+  const amountArg = parsedRain.amountArg;
+
+  if (!amountArg) {
     await message.reply(
-      `Usage: \`${prefix}rain $10 5\` (rain $10 on 5 active users), \`${prefix}rain @role $10\` (rain on role members), or \`${prefix}rain vc $10\` (rain on your voice channel)`
+      `Usage: \`${prefix}rain $10 for 5 people\` (split $10 across 5 active users)\n` +
+        `• \`${prefix}rain @role $10 for 3\` — role members\n` +
+        `• \`${prefix}rain vc $10 for 3\` — your voice channel\n` +
+        `• \`${prefix}rain $10 5\` — the "for N" part is optional`
     );
     return;
   }
-
-  // Check for role mention: <@&12345>
-  const roleMentionRegex = /<@&(\d+)>/;
-  const roleArg = args.find((a) => roleMentionRegex.test(a));
-  const roleId = roleArg ? roleArg.match(roleMentionRegex)![1] : null;
-
-  // Check for voice channel target: "vc"
-  const isVoiceRain = !roleId && args.some((a) => /^(vc|voice)$/i.test(a));
 
   let winners: string[];
 
@@ -1525,15 +1562,12 @@ async function handleRain(message: Message, args: string[], client: Client, pref
       return;
     }
 
-    // Find count in args: non-role, non-token args; first is amount, optional second numeric is count
-    const nonMetaArgs = args.filter((a) => a !== roleArg && !/^(SOL|USDC|USDT)$/i.test(a));
-    const numericArgs = nonMetaArgs.filter((a) => /^\d+$/.test(a));
-    const constCount =
-      numericArgs.length >= 2 ? parseInt(numericArgs[1]) : Math.min(roleMembers.size, 25);
+    // Default to every eligible member (capped at 25); "for N" picks exactly N.
+    const count = parsedRain.count ?? Math.min(roleMembers.size, 25);
 
     const memberIds = [...roleMembers.keys()];
     const shuffled = memberIds.sort(() => 0.5 - Math.random());
-    winners = shuffled.slice(0, Math.min(constCount, memberIds.length));
+    winners = shuffled.slice(0, Math.min(count, memberIds.length));
   } else if (isVoiceRain) {
     // --- Voice channel-based rain ---
     const voiceChannelId = message.member?.voice?.channelId;
@@ -1584,14 +1618,12 @@ async function handleRain(message: Message, args: string[], client: Client, pref
     }
 
     // Pick winners (default: up to 25 random members)
-    const numericArgs = args.filter((a) => /^\d+$/.test(a) && a !== args[0]);
-    const count =
-      numericArgs.length >= 1 ? parseInt(numericArgs[0]) : Math.min(candidates.length, 25);
+    const count = parsedRain.count ?? Math.min(candidates.length, 25);
     const shuffled = candidates.sort(() => 0.5 - Math.random());
     winners = shuffled.slice(0, Math.min(count, candidates.length));
   } else {
     // --- Channel-based rain ---
-    const count = parseInt(args[1]) || 5;
+    const count = parsedRain.count ?? 5;
 
     // Get users who sent a qualifying message in the window
     const activeUserIds = await activityService.getActiveUsers(
@@ -1626,18 +1658,8 @@ async function handleRain(message: Message, args: string[], client: Client, pref
   }
 
   // Parse amount (common to all paths)
-  const tokenArg = args.find((a) => /^(SOL|USDC|USDT)$/i.test(a));
-  const nonMetaArgs = args.filter(
-    (a) =>
-      a !== roleArg &&
-      a.toLowerCase() !== tokenArg?.toLowerCase() &&
-      !/^(vc|voice)$/i.test(a) && // exclude voice keyword
-      !(roleId && /^\d+$/.test(a) && a !== args[0]) // exclude count numbers for role rain
-  );
-  const amountArg = nonMetaArgs[0] || args[0];
-
   const parsedAmount = parseAmountInput(
-    amountArg + (tokenArg && !amountArg.includes(tokenArg) ? ` ${tokenArg}` : '')
+    parsedRain.tokenArg ? `${amountArg} ${parsedRain.tokenArg}` : amountArg
   );
 
   if (!parsedAmount.valid) {
