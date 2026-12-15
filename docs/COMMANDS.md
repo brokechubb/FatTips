@@ -152,7 +152,7 @@ Randomly distribute tokens to active chatters, role members, or a voice channel.
 /rain amount:$10 role:@Members
 /rain amount:$10 voice:true
 /rain amount:$5 count:10 mode:each
-/rain amount:100 USDC count:10
+/rain amount:100 token:USDC count:10
 ```
 
 | Option   | Required | Description                                                                     |
@@ -320,11 +320,11 @@ Notes:
 
 ## Where Commands Work
 
-| Interface                 | Availability                                                                                                                    |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Slash commands            | Any server the app is installed in; DMs and private channels for wallet, tip, send, swap, history, stats, and help              |
-| Prefix commands           | Servers where FatTips is a member (needs the Message Content intent); in DMs the prefix is optional — `balance`, `tip @user $5` |
-| Servers only (not in DMs) | `/active`, `/airdrop`, `/config`, `/leaderboard`, `/rain`, `/vctip`                                                             |
+| Interface                 | Availability                                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Slash commands            | Any server the app is installed in; DMs and private channels for wallet, tip, send, swap, history, stats, and help            |
+| Prefix commands           | Servers where FatTips is a member (needs the Message Content intent); in DMs the prefix is optional (`balance` or `fbalance`) |
+| Servers only (not in DMs) | `/active`, `/airdrop`, `/config`, `/leaderboard`, `/rain`, `/vctip`                                                           |
 
 Slash commands also work when FatTips is **user-installed** (used from your account in servers where the bot is not a member). Prefix commands do not: they need the bot in the server to receive messages. Commands that read live server state (`/active`, role/voice `/rain`, `/vctip`, `/airdrop`) need the bot to be a server member; `/config` and `/leaderboard` only need a server context.
 
