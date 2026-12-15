@@ -181,7 +181,9 @@ frain 0.5 SOL for 3
 - Activity is tracked per channel over a rolling recent-activity window (the exact length is intentionally not published).
 - A message counts only if it has **at least two words** and **at least one non-filler word**.
   `gg`, `good luck`, `nice gl`, `lol`, `gm`, emoji-only messages, and prefix bot commands do not
-  count. Media posts count; a filler caption on an attachment does not.
+  count. Function words, shorthand thanks (`ty`), and win/luck/rain/grind/active farm phrases are
+  also filler; full thank-you messages still count. Media posts count; a filler caption on an
+  attachment does not.
 - Winners are a uniform random selection among everyone who qualifies — one qualifying message is
   as good as many.
 - You and bots are never selected.
