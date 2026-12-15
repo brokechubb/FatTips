@@ -12,14 +12,16 @@ import { logger } from '../utils/logger';
  * Mirrors rain eligibility exactly: channel scope uses the same activity
  * window and message filter that channel rain draws from, voice scope uses
  * the members of your voice channels, and both apply the per-guild rain role
- * gate. The command author is always excluded because rain never targets the
- * sender.
+ * gate. The caller is included when active and marked as the viewer; rain
+ * itself never targets the person who runs it.
  */
 
 export interface ActiveUser {
   userId: string;
   displayName: string;
   hasWallet: boolean;
+  /** True for the member who ran /active. */
+  isViewer: boolean;
 }
 
 export interface ActiveGroup {
@@ -61,11 +63,12 @@ function passesGate(member: GuildMember, gateRoleId: string | null): boolean {
   return !gateRoleId || member.roles.cache.has(gateRoleId);
 }
 
-function toActiveUser(member: GuildMember, walletIds: Set<string>): ActiveUser {
+function toActiveUser(member: GuildMember, walletIds: Set<string>, viewerId: string): ActiveUser {
   return {
     userId: member.id,
     displayName: member.displayName,
     hasWallet: walletIds.has(member.id),
+    isViewer: member.id === viewerId,
   };
 }
 
@@ -73,7 +76,8 @@ function toActiveUser(member: GuildMember, walletIds: Set<string>): ActiveUser {
 async function buildGroup(
   label: string,
   members: GuildMember[],
-  gateRoleId: string | null
+  gateRoleId: string | null,
+  viewerId: string
 ): Promise<ActiveGroup> {
   const eligibleMembers: GuildMember[] = [];
   let ineligibleCount = 0;
@@ -88,7 +92,7 @@ async function buildGroup(
 
   const walletIds = await loadWalletIds(eligibleMembers.map((member) => member.id));
   const eligible = eligibleMembers
-    .map((member) => toActiveUser(member, walletIds))
+    .map((member) => toActiveUser(member, walletIds, viewerId))
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
   return { label, eligible, ineligibleCount };
@@ -106,22 +110,21 @@ export async function buildChannelActiveReport(
   guild: Guild,
   channelId: string,
   channelName: string,
-  excludeUserId: string
+  viewerId: string
 ): Promise<ActiveReport> {
   const settings = await getGateSettings(guild.id);
   const activeIds = await activityService.getActiveUsers(channelId, RAIN_ACTIVITY_WINDOW_MINUTES);
-  const candidates = activeIds.filter((id) => id !== excludeUserId);
 
-  const members = await fetchMembersByIds(guild, candidates);
+  const members = await fetchMembersByIds(guild, activeIds);
   const humans: GuildMember[] = [];
 
-  for (const id of candidates) {
+  for (const id of activeIds) {
     const member = members.get(id);
     if (!member || member.user.bot) continue;
     humans.push(member);
   }
 
-  const group = await buildGroup(`#${channelName}`, humans, settings.rainRoleId);
+  const group = await buildGroup(`#${channelName}`, humans, settings.rainRoleId, viewerId);
   const groups = group.eligible.length > 0 || group.ineligibleCount > 0 ? [group] : [];
 
   return {
@@ -138,14 +141,14 @@ export async function buildChannelActiveReport(
 /** Who is sitting in voice channels right now, grouped by channel. */
 export async function buildVoiceActiveReport(
   guild: Guild,
-  excludeUserId: string
+  viewerId: string
 ): Promise<ActiveReport> {
   const settings = await getGateSettings(guild.id);
 
   // Gather voice states per channel first so members are fetched in one pass.
   const statesByChannel = new Map<string, string[]>();
   for (const [userId, state] of guild.voiceStates.cache) {
-    if (!state.channelId || userId === excludeUserId) continue;
+    if (!state.channelId) continue;
     const userIds = statesByChannel.get(state.channelId) ?? [];
     userIds.push(userId);
     statesByChannel.set(state.channelId, userIds);
@@ -170,7 +173,7 @@ export async function buildVoiceActiveReport(
       (await guild.channels.fetch(channelId).catch(() => null));
     const label = channel?.name ?? 'Voice channel';
 
-    const group = await buildGroup(label, humans, settings.rainRoleId);
+    const group = await buildGroup(label, humans, settings.rainRoleId, viewerId);
     if (group.eligible.length > 0 || group.ineligibleCount > 0) groups.push(group);
   }
 

@@ -138,7 +138,7 @@ Shows who rain would pick from **right now**. Only the person who runs it sees t
 /active scope:voice     # Everyone sitting in voice channels
 ```
 
-- Excludes you (rain never targets the sender) and bots.
+- Excludes bots. You are included when you're active and marked **(you)**.
 - Respects the server's rain role gate and reports how many active members are hidden by it.
 - Flags members without a wallet, and notes when rain is disabled.
 - Channel scope uses the same activity rules as channel rain (see below).

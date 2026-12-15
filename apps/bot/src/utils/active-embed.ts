@@ -33,10 +33,10 @@ export function buildActiveEmbed(report: ActiveReport, prefix: string): EmbedBui
       isVoice
         ? `**${report.totalEligible}** ${
             report.totalEligible === 1 ? 'person' : 'people'
-          } in voice can receive rain:`
+          } in voice:`
         : `**${report.totalEligible}** ${
             report.totalEligible === 1 ? 'person' : 'people'
-          } active here can receive rain:`
+          } active here (last ${report.windowMinutes} min):`
     );
 
     let listed = 0;
@@ -55,7 +55,9 @@ export function buildActiveEmbed(report: ActiveReport, prefix: string): EmbedBui
       unlisted += group.eligible.length - shown.length;
       listed += shown.length;
 
-      const mentions = shown.map((user) => `<@${user.userId}>`).join(' ');
+      const mentions = shown
+        .map((user) => `<@${user.userId}>${user.isViewer ? ' (you)' : ''}`)
+        .join(' ');
       lines.push(isVoice ? `**${group.label}**\n${mentions}` : mentions);
     }
 
@@ -105,7 +107,7 @@ export function buildActiveEmbed(report: ActiveReport, prefix: string): EmbedBui
     });
   }
 
-  embed.setFooter({ text: 'You are not counted in your own rain.' });
+  embed.setFooter({ text: 'Rain never targets the person who runs it.' });
 
   return embed;
 }
