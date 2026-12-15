@@ -67,9 +67,8 @@ Randomly distribute tokens to active users in a channel, to all members of a spe
 ```
 
 Channel rain draws from members who sent a **qualifying message recently** — at least
-two words with one non-filler word, so `gg`, `good luck`, `lol`, emoji-only posts, bot commands,
-function words, and win/luck/rain farm phrases do not count. Winners are chosen uniformly at
-random, and the sender and bots are excluded. The
+two words with one non-filler word, so `gg`, `good luck`, `lol`, emoji-only posts, and bot commands
+do not count. Winners are chosen uniformly at random, and the sender and bots are excluded. The
 count defaults to 5 for channel rain and to everyone eligible (max 25) for role/voice rain.
 
 Not sure who's eligible? Run **`/active`** (or `/active scope:voice`) — it's private and lists
