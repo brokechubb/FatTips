@@ -41,8 +41,6 @@ import { sendPrivateKeyDM, scheduleKeyRedaction } from '../utils/keyCleanup';
 import { generateDepositQR } from '../utils/qr';
 import { fetchMembersByIds } from '../utils/member-fetch';
 import { parseRainArgs } from '../utils/rain-args';
-import { buildChannelActiveReport, buildVoiceActiveReport } from '../services/active-users';
-import { buildActiveEmbed } from '../utils/active-embed';
 import {
   canCreateFeature,
   getGateSettings,
@@ -195,10 +193,6 @@ export async function handlePrefixCommand(message: Message, client: Client): Pro
         break;
       case 'rain':
         await handleRain(message, args, client, prefix);
-        break;
-      case 'active':
-      case 'who':
-        await handleActive(message, args, prefix);
         break;
       case 'vctip':
         await handleVcTip(message, args, client, prefix);
@@ -574,7 +568,6 @@ async function handleHelp(message: Message, prefix: string) {
         name: '💸 Tipping & Fun',
         value:
           `\`${p}tip @user $5\` • \`${p}tip 0.1 SOL\`\n` +
-          `\`${p}active\` - who's active & rain-eligible\n` +
           `\`${p}rain $10 for 5 people\` (Active users)\n` +
           `\`${p}rain @role $10 for 5\` (Role members)\n` +
           `\`${p}rain vc $10 for 5\` (Voice channel)\n` +
@@ -1458,36 +1451,6 @@ async function handleToggleFeature(message: Message, args: string[], prefix: str
           ? '\nAirdrops that are already active will settle with the members who claimed before it was disabled.'
           : '')
     );
-  }
-}
-
-// ============ ACTIVE ============
-async function handleActive(message: Message, args: string[], prefix: string) {
-  if (!message.guild) {
-    await message.reply('❌ Activity is only tracked in servers.');
-    return;
-  }
-
-  const scope = args.some((arg) => /^(vc|voice)$/i.test(arg)) ? 'voice' : 'channel';
-
-  try {
-    const report =
-      scope === 'voice'
-        ? await buildVoiceActiveReport(message.guild, message.author.id)
-        : await buildChannelActiveReport(
-            message.guild,
-            message.channelId,
-            'name' in message.channel ? (message.channel.name ?? 'channel') : 'channel',
-            message.author.id
-          );
-
-    await message.reply({
-      embeds: [buildActiveEmbed(report, prefix)],
-      allowedMentions: { parse: [] },
-    });
-  } catch (error) {
-    logger.error('Failed to build active report:', error);
-    await message.reply('❌ Failed to check activity. Please try again.');
   }
 }
 

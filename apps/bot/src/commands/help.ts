@@ -65,8 +65,6 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       {
         name: '🎁 Community',
         value:
-          `\`${prefix}active\` - See who is active and eligible for rain.\n` +
-          `\`${prefix}active vc\` - See who is in voice right now.\n` +
           `\`${prefix}rain $10 for 5 people\` - Rain on 5 random active users.\n` +
           `\`${prefix}rain @role $10 for 5\` - Rain on members of a role.\n` +
           `\`${prefix}rain vc $10 for 5\` - Rain on your voice channel members.\n` +
