@@ -137,7 +137,27 @@ This directory contains comprehensive architecture documentation for the FatTips
 
 ---
 
-### 6. [README.md](../README.md) 📘
+### 6. [COMMANDS.md](./COMMANDS.md) 💬
+
+**Purpose:** Complete bot command reference  
+**Audience:** End users, support, contributors  
+**Length:** ~300 lines
+
+**Contents:**
+
+- Slash vs prefix equivalents for every command
+- Wallet, tipping, send/withdraw, swap
+- Rain, `/active`, voice tips, airdrops (targeting, activity rules, limits)
+- Stats and leaderboards
+- Admin configuration (`/config`, `fsetrole`, `ftoggle`, `fsetprefix`)
+- Per-server access control semantics
+- Amount formats, token support, caps and minimums
+
+**When to use:** Looking up a command, answering user questions, keeping help text and the website in sync
+
+---
+
+### 7. [README.md](../README.md) 📘
 
 **Purpose:** User-facing documentation  
 **Audience:** End users, contributors  
@@ -155,7 +175,7 @@ This directory contains comprehensive architecture documentation for the FatTips
 
 ---
 
-### 7. [ROADMAP.md](../ROADMAP.md) 🗺️
+### 8. [ROADMAP.md](../ROADMAP.md) 🗺️
 
 **Purpose:** Development planning  
 **Audience:** Maintainers, contributors  
@@ -177,7 +197,7 @@ This directory contains comprehensive architecture documentation for the FatTips
 
 ---
 
-### 8. [AGENTS.md](../AGENTS.md) 🤖
+### 9. [AGENTS.md](../AGENTS.md) 🤖
 
 **Purpose:** AI assistant guidelines  
 **Audience:** AI coding assistants (Claude, Gemini, etc.)  
@@ -199,6 +219,11 @@ This directory contains comprehensive architecture documentation for the FatTips
 ---
 
 ## 🎯 Quick Navigation
+
+### For End Users
+
+1. **COMMANDS.md** — every slash and prefix command, with options
+2. **README.md** — feature overview and getting started
 
 ### For New Developers
 

@@ -136,8 +136,8 @@ Claim/Rain target → canReceiveFeature(...) ──┘                   airdrop
 ```
 
 Access control is cached per guild for 60s (`apps/bot/src/services/guild-gate.ts`). Airdrops and
-rain can also be switched off entirely via `/config toggle` or `f toggle`. Voice tips (`/vctip`,
-`f vctip`) are not gated by rain; `/rain voice:true` is part of rain and follows the rain gate.
+rain can also be switched off entirely via `/config toggle` or `ftoggle`. Voice tips (`/vctip`,
+`fvctip`) are not gated by rain; `/rain voice:true` is part of rain and follows the rain gate.
 
 ### 5. API Authentication
 

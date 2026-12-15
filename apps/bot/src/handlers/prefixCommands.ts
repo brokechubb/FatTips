@@ -183,7 +183,7 @@ export async function handlePrefixCommand(message: Message, client: Client): Pro
         await handleSend(message, args, prefix);
         break;
       case 'history':
-        await handleHistory(message);
+        await handleHistory(message, prefix);
         break;
       case 'withdraw':
         await handleWithdraw(message, args, prefix);
@@ -205,7 +205,7 @@ export async function handlePrefixCommand(message: Message, client: Client): Pro
         await handleLeaderboard(message, args, prefix);
         break;
       case 'stats':
-        await handleStats(message);
+        await handleStats(message, prefix);
         break;
       case 'setprefix':
         await handleSetPrefix(message, args);
@@ -560,42 +560,51 @@ async function handleHelp(message: Message, prefix: string) {
         `💡 **Pro Tips:**\n` +
         `• Reply to any message with \`${p}tip $5\` to tip the author\n` +
         `• Amount can go anywhere: \`${p}tip $5 @user\` or \`${p}tip @user $5\`\n` +
-        `• Slash commands also available: \`/tip user:@user amount:$5\``
+        `• Multiple mentions split evenly: \`${p}tip @a @b $10\`\n` +
+        `• Slash commands: \`/tip recipients:@user amount:$5\``
     )
     .setColor(0x00ff00)
     .addFields(
       {
         name: '💸 Tipping & Fun',
         value:
-          `\`${p}tip @user $5\` • \`${p}tip 0.1 SOL\`\n` +
-          `\`${p}rain $10 for 5 people\` (Active users)\n` +
-          `\`${p}rain @role $10 for 5\` (Role members)\n` +
-          `\`${p}rain vc $10 for 5\` (Voice channel)\n` +
-          `\`${p}vctip $10\` (Tip whole voice channel)\n` +
-          `\`${p}airdrop $20 10s\``,
+          `\`${p}tip @user $5\` • \`${p}tip @a @b $10\` (split)\n` +
+          `Amounts: \`$5\`, \`0.5 SOL\`, \`10 USDC\`, \`all\`/\`max\`\n` +
+          `\`${p}rain $10 for 5 people\` (active chatters, last 22 min)\n` +
+          `\`${p}rain @role $10 for 5\` (role members)\n` +
+          `\`${p}rain vc $10 for 5\` (your voice channel)\n` +
+          `\`${p}vctip $10 [count]\` (tip whole voice channel)\n` +
+          `\`${p}airdrop $20 10m [winners]\` (SOL only, min $1)\n` +
+          '*Slash:* `/tip` • `/rain` • `/vctip` • `/airdrop` • `/active` (private)',
       },
       {
         name: '💰 Wallet & Transfers',
         value:
-          `\`${p}balance\` • \`${p}deposit\` • \`${p}history\`\n` +
+          `\`${p}deposit\` (address + QR) • \`${p}history\` (last 3)\n` +
+          `\`${p}balance\` (redirects to private \`/balance\`)\n` +
           `\`${p}send <addr> $10\` • \`${p}withdraw <addr> all\`\n` +
-          `\`${p}wallet create\` • \`${p}wallet export-key\`\n` +
-          `\`${p}swap 1 SOL USDC\` • \`${p}swap max USDC SOL\``,
+          `\`${p}swap 1 SOL USDC\` • \`${p}swap $50 USDC USDT\`\n` +
+          `\`${p}wallet create\` • \`${p}wallet export-key\` (DM only)\n` +
+          '*Slash:* `/balance` • `/deposit` • `/history` • `/wallet` • `/send` • `/withdraw` • `/swap`',
       },
       {
         name: '📊 Stats & Leaderboard',
         value:
           `\`${p}stats\` - Your tipping stats\n` +
-          `\`${p}lb airdrops\` - Top airdrop creators\n` +
-          `\`${p}lb rain\` - Top rain senders\n` +
-          `\`${p}lb guild\` - Server stats`,
+          `\`${p}lb airdrops [limit]\` - Top airdrop creators\n` +
+          `\`${p}lb rain [limit]\` - Top rain senders\n` +
+          `\`${p}lb guild\` - Server stats\n` +
+          '*Slash:* `/stats` • `/leaderboard type:… limit:…`',
       },
       {
-        name: '⚙️ Info',
+        name: '⚙️ Admin',
         value:
-          `\`${p}help\` • \`${p}setprefix <new>\`\n` +
-          `\`${p}setrole <airdrop|rain> @Role\` • \`${p}toggle <airdrop|rain> [on|off]\` (Admin only)\n` +
-          `*Slash commands available for all actions*`,
+          `\`${p}setprefix <new>\` - Prefix (max 10 chars, no spaces)\n` +
+          `\`${p}setrole <airdrop|rain> @Role\` - Gate (\`clear\` removes it)\n` +
+          `\`${p}toggle <airdrop|rain> [on|off]\` - Enable/disable\n` +
+          `\`${p}help\` - This list\n` +
+          '*Slash:* `/config role` • `/config toggle` • `/config view`\n' +
+          'ℹ️ *Gates restrict creating **and** receiving. Voice tips are never gated.*',
       },
       {
         name: '🆘 Support',
@@ -1227,13 +1236,15 @@ async function handleSend(message: Message, args: string[], prefix: string) {
 }
 
 // ============ HISTORY ============
-async function handleHistory(message: Message) {
+async function handleHistory(message: Message, prefix: string) {
   const user = await prisma.user.findUnique({
     where: { discordId: message.author.id },
   });
 
   if (!user) {
-    await message.reply("You don't have a wallet yet! Use `f wallet create` to get started.");
+    await message.reply(
+      `You don't have a wallet yet! Use \`${prefix}wallet create\` to get started.`
+    );
     return;
   }
 
@@ -1627,7 +1638,7 @@ async function handleRain(message: Message, args: string[], client: Client, pref
 
   if (!parsedAmount.valid) {
     await message.reply(
-      `❌ ${parsedAmount.error}\nUsage: \`${prefix}rain $10 5\` or \`${prefix}rain @role $10\``
+      `❌ ${parsedAmount.error}\nUsage: \`${prefix}rain $10 for 5 people\` or \`${prefix}rain @role $10 for 3\``
     );
     return;
   }
@@ -1638,7 +1649,7 @@ async function handleRain(message: Message, args: string[], client: Client, pref
   });
 
   if (!sender) {
-    await message.reply("❌ You don't have a wallet yet! Use `%wallet create` first.");
+    await message.reply(`❌ You don't have a wallet yet! Use \`${prefix}wallet create\` first.`);
     return;
   }
 
@@ -2000,7 +2011,7 @@ async function handleVcTip(message: Message, args: string[], client: Client, pre
   });
 
   if (!sender) {
-    await message.reply("❌ You don't have a wallet yet! Use `%wallet create` first.");
+    await message.reply(`❌ You don't have a wallet yet! Use \`${prefix}wallet create\` first.`);
     return;
   }
 
@@ -2272,7 +2283,7 @@ async function handleAirdrop(message: Message, args: string[], client: Client, p
   });
 
   if (!sender) {
-    await message.reply("❌ You don't have a wallet yet! Use `%wallet create` first.");
+    await message.reply(`❌ You don't have a wallet yet! Use \`${prefix}wallet create\` first.`);
     return;
   }
 
@@ -2912,7 +2923,7 @@ async function showPrefixGuildStats(message: Message, guildId: string) {
 }
 
 // ============ STATS ============
-async function handleStats(message: Message) {
+async function handleStats(message: Message, prefix: string) {
   const targetId = message.author.id;
 
   const user = await prisma.user.findUnique({
@@ -2920,7 +2931,9 @@ async function handleStats(message: Message) {
   });
 
   if (!user) {
-    await message.reply("You don't have a wallet yet! Use `f wallet create` to get started.");
+    await message.reply(
+      `You don't have a wallet yet! Use \`${prefix}wallet create\` to get started.`
+    );
     return;
   }
 

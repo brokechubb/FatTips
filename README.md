@@ -32,6 +32,8 @@ We've streamlined the tipping experience to be fast, intuitive, and social.
 - **Automatic Conversions:** Tip in USD, receive in crypto.
 - **Multi-Token Support:** First-class support for SOL, USDC, and USDT.
 - **Voice Channel Tips:** Rain on or tip everyone in your current voice channel with `/vctip` or `/rain voice:true`.
+- **Know Who's Eligible:** `/active` privately lists who rain can target right now — in chat or in voice.
+- **Full Command Reference:** every command, option, and limit is documented in [docs/COMMANDS.md](docs/COMMANDS.md).
 - **Zero Bot Fees:** We don't take a cut of your tips. You only pay standard Solana network fees.
 
 ---
@@ -43,11 +45,11 @@ We've streamlined the tipping experience to be fast, intuitive, and social.
 Send crypto as easily as sending a message.
 
 ```
-/tip @friend $10        # Sends $10 worth of SOL
-/tip @friend 1 USDC     # Sends exactly 1 USDC
-/tip @friend all        # Sends your entire wallet balance
-/tip @friend1 @friend2 $5 mode:each # Sends $5 to each user
-/tip @friend1 @friend2 $10 mode:split # Splits $10 among users
+/tip recipients:@friend amount:$10        # Sends $10 worth of SOL
+/tip recipients:@friend amount:1 token:USDC # Sends exactly 1 USDC
+/tip recipients:@friend amount:all       # Sends your spendable balance
+/tip recipients:@a @b amount:$5 mode:each  # Sends $5 to each user
+/tip recipients:@a @b amount:$10 mode:split # Splits $10 among users
 ```
 
 _Note: If you tip a user who doesn't have a wallet, FatTips creates one for them automatically!_
@@ -60,8 +62,27 @@ Randomly distribute tokens to active users in a channel, to all members of a spe
 /rain amount:$10 count:5            # Rain $10 of SOL to 5 random active users
 /rain amount:$10 role:@Role         # Rain $10 split among members of @Role
 /rain amount:$10 voice:true         # Rain $10 split among your voice channel members
-/rain amount:100 USDC count:10      # Rain 100 USDC to 10 users
+/rain amount:100 token:USDC count:10 # Rain 100 USDC to 10 users
 /rain amount:$5 count:10 mode:each  # Rain $5 per user to 10 random users
+```
+
+Channel rain draws from members who sent a **qualifying message in the last 22 minutes** — at least
+two words with one non-filler word, so `gg`, `good luck`, `lol`, emoji-only posts, and bot commands
+do not count. Winners are chosen uniformly at random, and the sender and bots are excluded. The
+count defaults to 5 for channel rain and to everyone eligible (max 25) for role/voice rain.
+
+Not sure who's eligible? Run **`/active`** (or `/active scope:voice`) — it's private and lists
+exactly who rain would pick from right now, including members hidden by the server's rain role gate.
+
+Prefix forms:
+
+```
+frain $10 5
+frain $5 for 3
+frain $5 for 3 people
+frain 0.5 SOL for 3
+frain @role $5 for 3
+frain vc $5 for 3
 ```
 
 ### 3. Voice Channel Tips
@@ -99,9 +120,12 @@ Create engaging community airdrops. Drop a pot of tokens in a channel, and users
 Send funds to any external Solana address directly from Discord.
 
 ```
-/send address:9HMqa... $20
-/withdraw address:9HMqa... all      # Drains wallet completely (empties balance)
+/send address:9HMqa... amount:$20
+/send address:9HMqa... amount:all token:USDC
+/withdraw address:9HMqa... amount:all   # Alias of /send; drains the spendable balance
 ```
+
+Omit `address` or `amount` on `/send` to get a modal form instead.
 
 ### 7. Leaderboards & Stats
 
@@ -143,36 +167,40 @@ FatTips monitors Solana network health in real time and adapts accordingly:
 
 FatTips supports **Discord User Apps**. You can install the bot to your personal account and use it in **ANY** server or DM, even if the bot hasn't been invited there. This makes your wallet truly portable across Discord.
 
+Slash commands for wallet, tipping, sending, swapping, history, and stats work everywhere. Commands that read live server state (`/active`, role/voice `/rain`, `/vctip`, `/airdrop`) require the bot to be a member of the server; `/config` and `/leaderboard` just need to be used in a server. Prefix commands always require a server install.
+
 ### 12. Prefix Commands
 
 For power users and servers that prefer classic text commands, FatTips supports prefix commands.
 **Default Prefix:** `f` (e.g., `ftip`, `fbalance`)
 
-- `ftip @user $5` — Tip instantly (supports `max`/`all`, reply-to-tip)
-- `frain $10 5` — Rain on 5 active users
-- `frain @role $10` — Rain on members of a role
-- `frain vc $10 [count]` — Rain on your current voice channel
-- `fvctip $10 [count]` — Tip everyone in your voice channel
-- `fswap 1 SOL USDC` — Swap tokens via Jupiter
-- `fairdrop $10 30m 5` — Create an airdrop (duration + optional max winners)
+- `ftip @user $5` — Tip instantly (supports `max`/`all`, reply-to-tip, multiple mentions)
+- `frain $10 for 5 people` — Rain on 5 active users (legacy `frain $10 5` still works)
+- `frain @role $10 for 5` — Rain on members of a role
+- `frain vc $10 for 5` — Rain on your current voice channel
+- `fvctip $10 [count]` — Tip everyone (or N random members) in your voice channel
+- `fswap 1 SOL USDC` — Swap tokens via Jupiter (`fswap $50 USDC USDT` works too)
+- `fairdrop $10 30m 5` — Create an airdrop (duration + optional max winners; SOL only, min $1)
 - `fsend <address> $20` — Send to external wallet
-- `fwithdraw <address> all` — Withdraw all funds
-- `fbalance` — Check funds
+- `fwithdraw <address> all` — Withdraw the spendable balance
+- `fbalance` (also `fbal`, `fbals`) — Redirects to the private `/balance`
 - `fdeposit` — Show deposit address with QR code
-- `fhistory` — View last 3 transactions
+- `fhistory` — View last 3 transactions (`/history` shows up to 10)
 - `fstats` — View your tipping stats
-- `flb [airdrops|rain|guild] [limit]` — View leaderboards
-- `fwallet create|export-key` — Wallet management
-- `fsetprefix <new>` — Change server prefix (Admin only)
-- `fsetrole <airdrop|rain> @Role` — Gate airdrops/rain to a role (Admin only)
-- `ftoggle <airdrop|rain> [on|off]` — Enable/disable airdrops or rain (Admin only)
+- `flb [airdrops|rain|guild] [limit]` — View leaderboards (also `fleaderboard`)
+- `fwallet create` — Create a wallet (key sent by DM)
+- `fwallet export-key` — Reveal your private key (DM only; use `/wallet action:export` for the BIP39 phrase)
+- `fsetprefix <new>` — Change server prefix (Admin only; max 10 chars, no spaces)
+- `fsetrole <airdrop|rain> @Role` — Gate airdrops/rain to a role (Admin only; `clear` removes it)
+- `ftoggle <airdrop|rain> [on|off]` — Enable/disable airdrops or rain (Admin only; omit to flip)
 - `fhelp` — List all commands
 
-*Slash equivalents:* `/rain voice:true`, `/vctip`, `/config role`, `/config toggle`, `/config view`.
+_Slash equivalents:_ `/active`, `/rain`, `/vctip`, `/config role`, `/config toggle`, `/config view`.
+See **[docs/COMMANDS.md](docs/COMMANDS.md)** for the complete reference.
 
 ### 13. Per-Server Access Control
 
-Server admins can restrict airdrops and rain to members holding a specific role, using `/config role` or `fsetrole`. When a gate is set, only members with that role (plus admins) can **create** or **receive** the gated feature. Voice tips (`/vctip`, `f vctip`) are independent of the rain gate and always available.
+Server admins can restrict airdrops and rain to members holding a specific role, using `/config role` or `fsetrole`. When a gate is set, only members with that role (plus admins) can **create** or **receive** the gated feature. Voice tips (`/vctip`, `fvctip`) are independent of the rain gate and always available.
 
 ```
 /config role feature:Airdrop role:@Members   # Gate airdrops to @Members
@@ -182,12 +210,12 @@ Server admins can restrict airdrops and rain to members holding a specific role,
 
 Clearing the role (`/config role` with no role, or `fsetrole <feature> clear`) removes the gate.
 
-Admins can also switch a feature off entirely with `/config toggle` or `f toggle`. A disabled feature cannot be created or claimed by anyone; voice tips are unaffected by the rain switch. Airdrops that are already active still settle with the members who claimed before they were disabled.
+Admins can also switch a feature off entirely with `/config toggle` or `ftoggle`. A disabled feature cannot be created or claimed by anyone; voice tips are unaffected by the rain switch. Airdrops that are already active still settle with the members who claimed before they were disabled.
 
 ```
 /config toggle feature:Airdrop enabled:false   # Disable airdrops
-/f toggle rain off                             # Disable rain
-/f toggle airdrop                              # Flip the current state
+ftoggle rain off                                # Disable rain
+ftoggle airdrop                                 # Flip the current state
 ```
 
 ### 14. REST API

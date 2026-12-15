@@ -38,51 +38,61 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       {
         name: '💰 Balance & Wallet',
         value:
-          `\`${prefix}balance\` - View your SOL/USDC/USDT balance and public address.\n` +
-          `\`${prefix}deposit\` - Show your Solana address for deposits.\n` +
-          `\`${prefix}wallet create\` - Create a new wallet (if you don't have one).\n` +
+          `\`${prefix}balance\` (also \`${prefix}bal\`) - Redirects to the private \`/balance\`.\n` +
+          `\`${prefix}deposit\` - Deposit address with QR code.\n` +
+          `\`${prefix}wallet create\` - Create a wallet (key sent by DM).\n` +
           `\`${prefix}wallet export-key\` - Reveal your private key (DM only).\n` +
-          `*Slash:* \`/balance\`, \`/deposit\`, \`/wallet action:create\`, \`/wallet action:export-key\``,
+          `*Slash:* \`/balance\` • \`/deposit\` • \`/wallet action:create|export|export-key|clear-dms\`\n` +
+          'ℹ️ *`/wallet action:export` sends your BIP39 recovery phrase. A ~0.00065 SOL reserve keeps the wallet active.*',
       },
       {
         name: '💸 Tipping & Sending',
         value:
-          `\`${prefix}tip @user $5\` - Tip $5 USD in SOL to a user.\n` +
+          `\`${prefix}tip @user $5\` - Tip $5 USD in SOL.\n` +
           `\`${prefix}tip @user 1 USDC\` - Tip 1 USDC directly.\n` +
-          `\`${prefix}tip @user all\` - Tip your entire balance.\n` +
-          `\`${prefix}tip $5\` (as reply) - Tip message author.\n` +
-          '*If the user has no wallet, one is created automatically!*',
+          `\`${prefix}tip @user all\` - Tip your spendable balance.\n` +
+          `\`${prefix}tip @user1 @user2 $10\` - Split $10 across users.\n` +
+          `\`${prefix}tip $5\` (as a reply) - Tip the message author.\n` +
+          '*Slash:* `/tip recipients:… amount:… mode:split|each`\n' +
+          '*If a recipient has no wallet, one is created automatically!*',
       },
       {
-        name: '📤 Withdrawals & Swaps',
+        name: '📤 Send, Withdraw & Swap',
         value:
-          `\`${prefix}send <address> $10\` - Send funds to an external Solana wallet.\n` +
-          `\`${prefix}withdraw <address> all\` - Withdraw your entire balance (minus reserve).\n` +
-          `\`${prefix}swap 1 SOL USDC\` - Swap tokens instantly (supports gasless!).\n` +
-          `*Slash:* \`/send\`, \`/withdraw\`, \`/swap\`\n` +
-          'ℹ️ *Note: A minimum reserve of ~0.00065 SOL is kept to keep your wallet active.*',
+          `\`${prefix}send <address> $10\` - Send to an external Solana wallet.\n` +
+          `\`${prefix}withdraw <address> all\` - Withdraw everything (minus reserve).\n` +
+          `\`${prefix}swap 1 SOL USDC\` - Swap tokens (supports \`$50\` amounts too).\n` +
+          `*Slash:* \`/send\` • \`/withdraw\` • \`/swap\`\n` +
+          'ℹ️ *Omit `address` or `amount` on `/send` to get a form.*',
       },
       {
-        name: '🎁 Community',
+        name: '🌧️ Community',
         value:
-          `\`${prefix}rain $10 for 5 people\` - Rain on 5 random active users.\n` +
-          `\`${prefix}rain @role $10 for 5\` - Rain on members of a role.\n` +
-          `\`${prefix}rain vc $10 for 5\` - Rain on your voice channel members.\n` +
-          `\`${prefix}vctip $10\` - Tip everyone in your voice channel.\n` +
-          `\`${prefix}airdrop $20 10s\` - Create a 10-second airdrop pot.\n` +
-          `*Slash:* \`/active\` • \`/rain amount:$10 role:@Role voice:true\` • \`/vctip amount:$10\` • \`/airdrop amount:$20 duration:10s max-winners:5\`\n` +
-          'ℹ️ *On-chain network fees are automatically deducted from the total pot.*',
+          `\`/active\` - Who is rain-eligible right now (private, slash only).\n` +
+          `\`${prefix}rain $5 for 3 people\` - Rain on active chatters (last 22 min).\n` +
+          `\`${prefix}rain @role $5 for 3\` - Rain on role members.\n` +
+          `\`${prefix}rain vc $5 for 3\` - Rain on your voice channel.\n` +
+          `\`${prefix}vctip $10 [count]\` - Tip everyone in your voice channel.\n` +
+          `\`${prefix}airdrop $20 10m [winners]\` - SOL-only pot, min $1.\n` +
+          '*Slash:* `/rain amount:$10 count:5 role:@Role voice:true mode:each` • `/vctip` • `/airdrop`\n' +
+          'ℹ️ *Rain cap: 25 winners. "gg" and emoji-only messages do not count as activity.*',
       },
       {
-        name: '📜 History & Stats',
+        name: '📊 History & Stats',
         value:
-          `\`${prefix}history\` - View your last 5 transactions.\n` +
-          `\`${prefix}stats\` - View your tipping stats.\n` +
-          `\`${prefix}leaderboard\` - View server leaderboards (airdrops/rain).\n` +
-          `\`${prefix}setprefix <new>\` - Change server prefix (Admin only).\n` +
-          `\`${prefix}setrole <airdrop|rain> @Role\` - Gate airdrops/rain to a role (Admin only).\n` +
-          `\`${prefix}toggle <airdrop|rain> [on|off]\` - Enable/disable airdrops or rain (Admin only).\n` +
-          `*Slash:* \`/history\`, \`/stats\`, \`/leaderboard\`, \`/config\``,
+          `\`${prefix}history\` - Your last 3 transactions.\n` +
+          `\`${prefix}stats\` - Your tipping stats (sent, received, airdrops).\n` +
+          `\`${prefix}lb [airdrops|rain|guild] [limit]\` - Server leaderboards.\n` +
+          `*Slash:* \`/history limit:5\` • \`/stats\` • \`/leaderboard type:… limit:…\``,
+      },
+      {
+        name: '⚙️ Server Settings (Admin)',
+        value:
+          `\`${prefix}setprefix <new>\` - Change the prefix (max 10 chars).\n` +
+          `\`${prefix}setrole <airdrop|rain> @Role\` - Gate a feature (\`clear\` removes it).\n` +
+          `\`${prefix}toggle <airdrop|rain> [on|off]\` - Enable/disable a feature.\n` +
+          `*Slash:* \`/config role\` • \`/config toggle\` • \`/config view\`\n` +
+          'ℹ️ *Gates restrict creating **and** receiving. Voice tips are never gated.*',
       },
       {
         name: '🆘 Support',
@@ -95,32 +105,35 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       {
         name: '💰 Balance & Wallet',
         value:
-          '`/balance` - View your SOL/USDC/USDT balance and public address.\n' +
-          '`/deposit` - Show your Solana address for deposits.\n' +
-          "`/wallet action:create` - Create a new wallet (if you don't have one).\n" +
+          '`/balance` - SOL/USDC/USDT balance + public address.\n' +
+          '`/deposit` - Deposit address with QR code.\n' +
+          '`/wallet action:create` - Create a new wallet (key sent by DM).\n' +
+          '`/wallet action:export` - Export BIP39 recovery phrase (DM).\n' +
           '`/wallet action:export-key` - Reveal your private key (DM only).\n' +
           '`/wallet action:clear-dms` - Delete bot messages from your DMs.',
       },
       {
         name: '💸 Tipping & Sending',
         value:
-          '`/tip user:@user amount:$5` - Tip $5 USD in SOL to a user.\n' +
-          '`/tip user:@user amount:1 token:USDC` - Tip 1 USDC directly.\n' +
-          '`/tip user:@user amount:all` - Tip your entire balance.\n' +
-          '*If the user has no wallet, one is created automatically!*',
+          '`/tip recipients:@user amount:$5` - Tip $5 USD in SOL.\n' +
+          '`/tip recipients:@user amount:1 token:USDC` - Tip 1 USDC directly.\n' +
+          '`/tip recipients:@a @b amount:$10 mode:split|each` - Split or per-user.\n' +
+          '`/tip recipients:@user amount:all` - Tip your spendable balance.\n' +
+          '*If a recipient has no wallet, one is created automatically!*',
       },
       {
-        name: '📤 Withdrawals & Swaps',
+        name: '📤 Send, Withdraw & Swap',
         value:
-          '`/send address:<address> amount:$10` - Send funds to an external Solana wallet.\n' +
-          '`/withdraw address:<address> amount:all` - Withdraw your entire balance.\n' +
-          '`/swap amount:1 from:SOL to:USDC` - Swap tokens instantly.\n' +
-          'ℹ️ *Note: A minimum reserve of ~0.00065 SOL is kept to keep your wallet active.*',
+          '`/send address:<address> amount:$10 token:USDC` - Send to an external wallet.\n' +
+          '`/withdraw address:<address> amount:all` - Withdraw everything (minus reserve).\n' +
+          '`/swap amount:1 from:SOL to:USDC` - Swap tokens (also `$50` amounts).\n' +
+          'ℹ️ *Omit `address` or `amount` on `/send` to get a form. A ~0.00065 SOL reserve keeps the wallet active.*',
       },
       {
         name: '📜 History & Stats',
         value:
-          '`/history` - View your last 5 transactions.\n' + '`/stats` - View your tipping stats.',
+          '`/history limit:5` - Your transactions (default 5, max 10).\n' +
+          '`/stats` - Your tipping stats (sent, received, airdrops).',
       },
       {
         name: '🆘 Support',
