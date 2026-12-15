@@ -35,7 +35,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     return;
   }
 
-  await interaction.deferReply();
+  await interaction.deferReply({ ephemeral: true });
 
   const scope = interaction.options.getString('scope') ?? 'channel';
   const prefix = await getGuildPrefix(interaction.guild.id);
